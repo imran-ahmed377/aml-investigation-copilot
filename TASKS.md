@@ -6,8 +6,9 @@ Tick items as you finish them. Each week lists what the scaffold already gives y
 
 Already in the scaffold: repo layout, Docker Compose (Postgres + pgvector), pyproject, ruff, pytest, CI, and a fake-agent dry run of the whole graph.
 
-- [ ] Create the GitHub repo `aml-investigation-copilot` (description and topics in the README's About box) and push the scaffold.
-- [ ] Run `make dry-run` and `make test`. Read `src/copilot/graph/build.py` and `src/copilot/agents/fakes.py` until you can explain every line of the dry-run output.
+- [x] Create the GitHub repo `aml-investigation-copilot` (description and topics in the README's About box) and push the scaffold.
+- [x] Run `make dry-run` and `make test`.
+- [ ] Read `src/copilot/graph/build.py` and `src/copilot/agents/fakes.py` until you can explain every line of the dry-run output.
 - [ ] Finish `learning/week0_agent_loop.py`: an agent loop by hand, no framework.
 - [ ] Work through the LangGraph quickstart and its human-in-the-loop (`interrupt`) guide.
 
