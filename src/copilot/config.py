@@ -1,11 +1,19 @@
-"""Settings, read from environment variables and .env (see .env.example)."""
+"""Settings, read from environment variables and .env (see .env.example).
+
+get_settings() also loads .env into os.environ, because some variables are read by
+libraries rather than by Settings: the model provider's API key (ANTHROPIC_API_KEY)
+and LangSmith's tracing variables. A variable already set in the environment wins.
+"""
 
 from __future__ import annotations
 
 from functools import lru_cache
 from typing import Literal
 
+from dotenv import load_dotenv
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ENV_FILE = ".env"  # relative to the working directory, like `make` and `docker compose`
 
 AGENT_NAMES: tuple[str, ...] = (
     "orchestrator",
@@ -19,7 +27,7 @@ AGENT_NAMES: tuple[str, ...] = (
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 
     # Models: LangChain init_chat_model strings, "<provider>:<model>".
     orchestrator_model: str = "anthropic:claude-sonnet-5-5"
@@ -69,4 +77,7 @@ def parse_agent_list(value: str) -> frozenset[str]:
 
 @lru_cache
 def get_settings() -> Settings:
+    # Settings reads .env on its own, but only into its fields. Export the file too, for the
+    # libraries that read os.environ; override=False keeps the shell's values, as Settings does.
+    load_dotenv(ENV_FILE, override=False, encoding="utf-8")
     return Settings()

@@ -7,6 +7,10 @@ import pytest
 
 from copilot.schemas import Alert
 
+# get_settings() exports .env into os.environ, so LANGSMITH_TRACING=true in a developer's .env
+# would send the test runs to LangSmith. Tests do not trace unless the shell itself asks to.
+os.environ.setdefault("LANGSMITH_TRACING", "false")
+
 
 def pytest_collection_modifyitems(config, items):
     """Database tests run only when DATABASE_URL points at an initialised Postgres."""
