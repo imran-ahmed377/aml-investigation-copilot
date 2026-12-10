@@ -1,0 +1,32 @@
+# Secrets: settings with real keys stay local; the template is committed.
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+.streamlit/secrets.toml
+
+# Data: the IBM dataset and anything the scripts write. Only the README and the
+# .gitkeep placeholders are committed, so the folders exist after a fresh clone.
+data/**
+!data/**/
+!data/README.md
+!data/**/.gitkeep
+
+# Eval runs: raw per-case results stay local; evals/results/summary-<split>.md is committed.
+evals/results/runs/
+
+# Python environment and build output
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/

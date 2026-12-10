@@ -1,0 +1,63 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aml-investigation-copilot"
+version = "0.1.0"
+description = "Multi-agent AML investigation copilot: an orchestrator directs specialist agents through read-only MCP tools, every claim is cited from an evidence ledger, and a human makes the final call."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+authors = [{ name = "Imran Ahmed" }]
+keywords = ["agentic-ai", "multi-agent", "langgraph", "mcp", "aml", "llm-evaluation"]
+dependencies = [
+  "langgraph>=1.3,<2",
+  "langgraph-checkpoint-postgres>=3.2",
+  "langchain>=1.5,<2",
+  "langchain-core>=1.9,<2",
+  # MCP SDK 2.x implements the 2026-07-28 spec. See docs/adr/0004-mcp-sdk-2-and-own-bridge.md
+  "mcp>=2.3,<3",
+  "pydantic>=2.14,<3",
+  "pydantic-settings>=2.16",
+  "psycopg[binary]>=3.3",
+  "psycopg-pool>=3.3",
+  "networkx>=3.7",
+  "rapidfuzz>=3.14",
+  "fastapi>=0.166",
+  "uvicorn>=0.56",
+  "httpx>=0.29",
+]
+
+[project.optional-dependencies]
+anthropic = ["langchain-anthropic>=1.9"]
+rag = ["fastembed>=0.9"]
+data = ["faker>=40", "beautifulsoup4>=4.15"]
+ui = ["streamlit>=1.68"]
+tracing = ["langsmith>=0.16"]
+dev = ["pytest>=9.2", "ruff>=0.17"]
+all = ["aml-investigation-copilot[anthropic,rag,data,ui,tracing,dev]"]
+
+[project.scripts]
+copilot = "copilot.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/copilot"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests", "evals", "scripts", "ui", "learning"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["copilot", "evals"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "db: needs a running Postgres initialised from db/init (skipped unless DATABASE_URL is set)",
+]
+filterwarnings = ["ignore::DeprecationWarning"]

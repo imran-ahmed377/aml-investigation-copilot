@@ -1,0 +1,79 @@
+name: aml-copilot
+
+# `docker compose up -d db` starts only the database.
+# `docker compose --profile app up --build` starts everything.
+
+x-app: &app
+  build: .
+  profiles: ["app"]
+  env_file:
+    - path: .env
+      required: false
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-copilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-copilot}
+      POSTGRES_DB: ${POSTGRES_DB:-copilot}
+      # Read by db/init/002_roles.sh to create the restricted roles.
+      AGENT_READER_PASSWORD: ${AGENT_READER_PASSWORD:-agent_reader}
+      EVAL_READER_PASSWORD: ${EVAL_READER_PASSWORD:-eval_reader}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-copilot} -d $${POSTGRES_DB:-copilot}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mcp-transactions:
+    <<: *app
+    command: python -m copilot.mcp_servers.transactions_server
+    environment:
+      MCP_HOST: 0.0.0.0
+      AGENT_DATABASE_URL: postgresql://agent_reader:${AGENT_READER_PASSWORD:-agent_reader}@db:5432/${POSTGRES_DB:-copilot}
+    ports: ["8101:8101"]
+
+  mcp-screening:
+    <<: *app
+    command: python -m copilot.mcp_servers.screening_server
+    environment:
+      MCP_HOST: 0.0.0.0
+      AGENT_DATABASE_URL: postgresql://agent_reader:${AGENT_READER_PASSWORD:-agent_reader}@db:5432/${POSTGRES_DB:-copilot}
+    ports: ["8102:8102"]
+
+  mcp-guidance:
+    <<: *app
+    command: python -m copilot.mcp_servers.guidance_server
+    environment:
+      MCP_HOST: 0.0.0.0
+      AGENT_DATABASE_URL: postgresql://agent_reader:${AGENT_READER_PASSWORD:-agent_reader}@db:5432/${POSTGRES_DB:-copilot}
+    ports: ["8103:8103"]
+
+  api:
+    <<: *app
+    command: uvicorn copilot.api.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-copilot}:${POSTGRES_PASSWORD:-copilot}@db:5432/${POSTGRES_DB:-copilot}
+      MCP_TRANSACTIONS_URL: http://mcp-transactions:8101/mcp
+      MCP_SCREENING_URL: http://mcp-screening:8102/mcp
+      MCP_GUIDANCE_URL: http://mcp-guidance:8103/mcp
+    ports: ["8000:8000"]
+
+  ui:
+    <<: *app
+    command: streamlit run ui/streamlit_app.py --server.address 0.0.0.0 --server.port 8501
+    environment:
+      API_URL: http://api:8000
+    ports: ["8501:8501"]
+
+volumes:
+  pgdata:

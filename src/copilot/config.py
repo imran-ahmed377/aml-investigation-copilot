@@ -1,0 +1,72 @@
+"""Settings, read from environment variables and .env (see .env.example)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+AGENT_NAMES: tuple[str, ...] = (
+    "orchestrator",
+    "transaction_analyst",
+    "money_trail",
+    "screener",
+    "policy",
+    "writer",
+    "reviewer",
+)
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # Models: LangChain init_chat_model strings, "<provider>:<model>".
+    orchestrator_model: str = "anthropic:claude-sonnet-5-5"
+    specialist_model: str = "anthropic:claude-haiku-5-5"
+
+    # Database roles: owner, read-only agents, read-only evals.
+    database_url: str = "postgresql://copilot:copilot@localhost:5432/copilot"
+    agent_database_url: str = "postgresql://agent_reader:agent_reader@localhost:5432/copilot"
+    eval_database_url: str = "postgresql://eval_reader:eval_reader@localhost:5432/copilot"
+    checkpointer: Literal["memory", "postgres"] = "memory"
+
+    # MCP servers. Each server reads its own port from its URL.
+    mcp_host: str = "127.0.0.1"
+    mcp_transactions_url: str = "http://localhost:8101/mcp"
+    mcp_screening_url: str = "http://localhost:8102/mcp"
+    mcp_guidance_url: str = "http://localhost:8103/mcp"
+
+    # Which agents call real models: "none", "all" or a comma list.
+    real_agents: str = "none"
+
+    # Budgets and limits.
+    max_steps_per_case: int = 40
+    max_tokens_per_case: int = 200_000
+    max_usd_per_case: float = 0.50
+    max_review_rounds: int = 2
+    query_row_limit: int = 500
+
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+
+    def real_agent_set(self) -> frozenset[str]:
+        return parse_agent_list(self.real_agents)
+
+
+def parse_agent_list(value: str) -> frozenset[str]:
+    """Turn "none", "all" or "orchestrator,writer" into a set of agent names."""
+    cleaned = value.strip().lower()
+    if cleaned in ("", "none"):
+        return frozenset()
+    if cleaned == "all":
+        return frozenset(AGENT_NAMES)
+    names = frozenset(part.strip() for part in cleaned.split(",") if part.strip())
+    unknown = names - set(AGENT_NAMES)
+    if unknown:
+        raise ValueError(f"Unknown agent names: {sorted(unknown)}. Valid: {list(AGENT_NAMES)}")
+    return names
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,77 @@
+"""Pure graph helpers for the money-trail tools. No database, easy to test.
+
+The MCP server pulls a small subgraph with SQL; these functions find cycles and
+describe the shape of the flow around one account.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from itertools import islice
+
+import networkx as nx
+
+from copilot.schemas import Typology
+
+
+def build_digraph(edges: Iterable[tuple[str, str, int]]) -> nx.DiGraph:
+    """Edges are (from_account, to_account, transaction_count); repeated pairs add up."""
+    graph = nx.DiGraph()
+    for source, target, count in edges:
+        if graph.has_edge(source, target):
+            graph[source][target]["count"] += count
+        else:
+            graph.add_edge(source, target, count=count)
+    return graph
+
+
+def cycles_through(
+    graph: nx.DiGraph, node: str, max_len: int = 6, limit: int = 20
+) -> list[list[str]]:
+    """Simple cycles of at most `max_len` accounts that pass through `node`, rotated to start
+    there."""
+    if node not in graph:
+        return []
+    found = (cycle for cycle in nx.simple_cycles(graph, length_bound=max_len) if node in cycle)
+    rotated = []
+    for cycle in islice(found, limit):
+        i = cycle.index(node)
+        rotated.append(cycle[i:] + cycle[:i])
+    return rotated
+
+
+def fan_profile(graph: nx.DiGraph, node: str) -> dict[str, int]:
+    if node not in graph:
+        return {"in_degree": 0, "out_degree": 0}
+    return {"in_degree": graph.in_degree(node), "out_degree": graph.out_degree(node)}
+
+
+def _scatter_gather(graph: nx.DiGraph, node: str, fan_threshold: int) -> bool:
+    """node fans out to intermediates whose funds converge on one account."""
+    middles = list(graph.successors(node))
+    if len(middles) < fan_threshold:
+        return False
+    sinks: dict[str, int] = {}
+    for middle in middles:
+        for sink in graph.successors(middle):
+            if sink != node:
+                sinks[sink] = sinks.get(sink, 0) + 1
+    return any(count >= fan_threshold for count in sinks.values())
+
+
+def guess_shape(graph: nx.DiGraph, node: str, fan_threshold: int = 5) -> Typology:
+    """A heuristic hint for the money-trail agent, not a verdict."""
+    if cycles_through(graph, node, limit=1):
+        return Typology.CYCLE
+    if _scatter_gather(graph, node, fan_threshold):
+        return Typology.SCATTER_GATHER
+    profile = fan_profile(graph, node)
+    fan_in = profile["in_degree"] >= fan_threshold
+    fan_out = profile["out_degree"] >= fan_threshold
+    if fan_in and fan_out:
+        return Typology.GATHER_SCATTER
+    if fan_out:
+        return Typology.FAN_OUT
+    if fan_in:
+        return Typology.FAN_IN
+    return Typology.NONE

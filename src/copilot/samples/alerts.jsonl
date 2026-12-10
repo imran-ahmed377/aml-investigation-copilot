@@ -1,0 +1,6 @@
+{"alert_id": "SMP-001", "account_id": "011-8000A1B2C", "window_start": "2022-09-01T00:00:00", "window_end": "2022-09-03T00:00:00", "reason": "fan_out_burst", "truth": {"is_laundering": true, "typology": "fan_out"}}
+{"alert_id": "SMP-002", "account_id": "024-8000D3E4F", "window_start": "2022-09-02T00:00:00", "window_end": "2022-09-05T00:00:00", "reason": "cycle_detected", "truth": {"is_laundering": true, "typology": "cycle"}}
+{"alert_id": "SMP-003", "account_id": "070-8001A5B6C", "window_start": "2022-09-03T00:00:00", "window_end": "2022-09-04T12:00:00", "reason": "high_velocity_new_counterparties", "truth": {"is_laundering": true, "typology": "gather_scatter"}}
+{"alert_id": "SMP-004", "account_id": "001-80021C3D4", "window_start": "2022-09-01T00:00:00", "window_end": "2022-09-08T00:00:00", "reason": "payroll_spike", "truth": {"is_laundering": false, "typology": null}}
+{"alert_id": "SMP-005", "account_id": "012-8002E7F80", "window_start": "2022-09-04T00:00:00", "window_end": "2022-09-06T00:00:00", "reason": "high_volume_merchant", "truth": {"is_laundering": false, "typology": null}}
+{"alert_id": "SMP-006", "account_id": "033-80039A1B2", "window_start": "2022-09-05T00:00:00", "window_end": "2022-09-06T00:00:00", "reason": "high_velocity_new_counterparties", "truth": {"is_laundering": false, "typology": null}}

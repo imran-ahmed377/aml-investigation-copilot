@@ -1,0 +1,18 @@
+"""Model factory. Any provider LangChain's init_chat_model supports works here."""
+
+from __future__ import annotations
+
+from langchain.chat_models import init_chat_model
+from langchain_core.language_models import BaseChatModel
+
+from copilot.config import Settings
+
+
+def orchestrator_model(settings: Settings) -> BaseChatModel:
+    """The stronger model: plans, writes and reviews."""
+    return init_chat_model(settings.orchestrator_model, temperature=0)
+
+
+def specialist_model(settings: Settings) -> BaseChatModel:
+    """The cheaper, faster model: does the evidence gathering."""
+    return init_chat_model(settings.specialist_model, temperature=0)
