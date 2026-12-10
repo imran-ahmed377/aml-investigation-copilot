@@ -1,0 +1,91 @@
+# CI: fake agents only, no API keys and no dataset (the dataset needs a Kaggle login).
+# Real-model evals run locally; see docs/evaluation.md.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: lint, tests, dry run, sample eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      # 3.12 is the lowest version pyproject allows, and the one the Docker image uses.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - run: make setup
+      - run: make lint
+
+      - name: Unit tests (database tests skip here; the label-firewall job runs them)
+        run: make test
+
+      - name: Fake-agent dry run
+        run: make dry-run
+
+      - name: Eval harness on the sample split, fake agents
+        run: make eval-sample
+
+  label-firewall:
+    name: label firewall (Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: copilot
+          POSTGRES_PASSWORD: copilot
+          POSTGRES_DB: copilot
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U copilot -d copilot"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      # psql and db/init/002_roles.sh connect with these.
+      PGHOST: localhost
+      PGPASSWORD: copilot
+      POSTGRES_USER: copilot
+      POSTGRES_DB: copilot
+      # DATABASE_URL un-skips the db tests; they connect as agent_reader.
+      DATABASE_URL: postgresql://copilot:copilot@localhost:5432/copilot
+      AGENT_DATABASE_URL: postgresql://agent_reader:agent_reader@localhost:5432/copilot
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - run: make setup
+
+      # A service container starts before checkout, so it cannot mount db/init the way
+      # docker compose does. Run the same two scripts against it instead.
+      - name: Create schemas and roles (db/init)
+        run: |
+          until pg_isready -h localhost -U copilot -d copilot; do sleep 1; done
+          psql -v ON_ERROR_STOP=1 -U copilot -d copilot -f db/init/001_schemas.sql
+          bash db/init/002_roles.sh
+
+      - name: Label-firewall tests (agent_reader cannot read eval.* or write)
+        run: make test-db
