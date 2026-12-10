@@ -4,7 +4,7 @@ A multi-agent copilot that investigates a flagged transaction alert and hands a 
 
 ## Goal and scope
 
-One orchestrator plans the work and delegates to six specialist agents. Every claim in the final report points to a specific transaction or document.
+One orchestrator plans the work and delegates to four evidence specialists; a case writer drafts the report and a reviewer checks it. Every claim in the final report points to a specific transaction or document.
 
 It does:
 

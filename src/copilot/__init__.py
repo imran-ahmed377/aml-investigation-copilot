@@ -1,3 +1,6 @@
-"""AML investigation copilot: an orchestrator agent, six specialists and a human in the loop."""
+"""AML investigation copilot.
+
+An orchestrator, four evidence specialists, a writer and a reviewer, with a human in the loop.
+"""
 
 __version__ = "0.1.0"
