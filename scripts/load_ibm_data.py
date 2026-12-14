@@ -18,6 +18,8 @@ import psycopg
 from copilot.config import get_settings
 from copilot.data.ibm import parse_patterns, parse_txn_row
 
+# The columns we fill in investigation.transactions. The label is NOT one of them: labels go
+# to the eval schema, which the agents cannot read.
 TXN_COLUMNS = (
     "txn_id, ts, from_account, to_account, amount_paid, payment_currency, "
     "amount_received, receiving_currency, payment_format"
@@ -27,8 +29,11 @@ TXN_COLUMNS = (
 def load_transactions(conn: psycopg.Connection, path: Path, limit: int | None) -> int:
     """One pass over the CSV. Labels are kept aside (only about 0.1% are positive) and
     written to the eval schema afterwards: one connection can run only one COPY at a time."""
+    # laundering_ids: the IDs of the transactions labelled as laundering, saved for later.
     count = 0
     laundering_ids: list[int] = []
+    # COPY streams rows into Postgres much faster than one INSERT per row, which matters for
+    # 5 million rows. The parenthesised `with` opens the file, a cursor and the COPY together.
     with (
         path.open(newline="", encoding="utf-8") as handle,
         conn.cursor() as cur,
@@ -36,6 +41,7 @@ def load_transactions(conn: psycopg.Connection, path: Path, limit: int | None) -
     ):
         reader = csv.reader(handle)
         next(reader)  # header
+        # The IBM files have no transaction ID, so we number the rows 1, 2, 3, ... ourselves.
         for txn_id, fields in enumerate(reader, start=1):
             row = parse_txn_row(fields)
             copy.write_row(
@@ -51,13 +57,17 @@ def load_transactions(conn: psycopg.Connection, path: Path, limit: int | None) -
                     row.payment_format,
                 )
             )
+            # Remember the label, but keep it out of the COPY: only the transaction goes in.
             if row.is_laundering:
                 laundering_ids.append(txn_id)
             count = txn_id
+            # --limit loads only the first N rows: handy for a quick test on a small database.
             if limit and txn_id >= limit:
                 break
             if txn_id % 500_000 == 0:
                 print(f"  {txn_id:,} transactions")
+    # Now write the labels: first mark every transaction as "not laundering", then flip the few
+    # laundering ones to true. Two set-based statements are faster than millions of inserts.
     conn.execute(
         "INSERT INTO eval.transaction_labels (txn_id, is_laundering) "
         "SELECT txn_id, false FROM investigation.transactions"
@@ -70,6 +80,9 @@ def load_transactions(conn: psycopg.Connection, path: Path, limit: int | None) -
     return count
 
 
+# Every account that appears in a transaction, as sender or receiver, becomes one row in
+# investigation.accounts. UNION (not UNION ALL) removes duplicates. The bank ID is the part
+# before the "-" and the account number the part after it.
 def load_accounts(conn: psycopg.Connection) -> None:
     conn.execute(
         """
@@ -84,7 +97,10 @@ def load_accounts(conn: psycopg.Connection) -> None:
     )
 
 
+# Load the laundering attempts (the answers for the evals) into the eval schema.
 def load_patterns(conn: psycopg.Connection, path: Path) -> tuple[int, int]:
+    # Read the pattern file. A temporary table then holds its rows for this load only
+    # (ON COMMIT DROP deletes it at the end of the transaction).
     attempts = parse_patterns(path.read_text(encoding="utf-8").splitlines())
     conn.execute(
         """
@@ -94,6 +110,7 @@ def load_patterns(conn: psycopg.Connection, path: Path) -> tuple[int, int]:
         ) ON COMMIT DROP
         """
     )
+    # COPY the attempts, then all their rows into the temporary table.
     with conn.cursor() as cur:
         with cur.copy(
             "COPY eval.laundering_attempts (attempt_id, typology, description) FROM STDIN"
@@ -130,6 +147,8 @@ def load_patterns(conn: psycopg.Connection, path: Path) -> tuple[int, int]:
     return len(attempts), matched
 
 
+# Read the options, then run every step in ONE transaction: if any step fails, nothing is
+# saved, so the database is never left half loaded.
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trans", type=Path, required=True)
@@ -139,6 +158,7 @@ def main() -> None:
 
     started = time.perf_counter()
     with psycopg.connect(get_settings().database_url) as conn:
+        # TRUNCATE empties the tables first, so running the script twice does not duplicate data.
         conn.execute(
             "TRUNCATE investigation.transactions, investigation.accounts, eval.transaction_labels,"
             " eval.attempt_transactions, eval.laundering_attempts"
@@ -149,6 +169,7 @@ def main() -> None:
         if args.patterns:
             attempts, matched = load_patterns(conn, args.patterns)
             print(f"Loaded {attempts:,} laundering attempts, {matched:,} transactions matched")
+        # ANALYZE updates Postgres's statistics, so it picks fast query plans for the new data.
         conn.execute("ANALYZE investigation.transactions")
     print(f"Done in {time.perf_counter() - started:.0f}s")
 

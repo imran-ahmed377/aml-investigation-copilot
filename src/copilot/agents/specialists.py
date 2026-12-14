@@ -30,10 +30,12 @@ from copilot.schemas import (
 )
 
 
+# Default for specialists that return nothing besides findings.
 def _no_extra(_: Any) -> dict[str, Any]:
     return {}
 
 
+# Everything that differs between the four specialists: name, output schema, extra updates.
 @dataclass(frozen=True)
 class SpecialistSpec:
     name: SpecialistName
@@ -42,6 +44,8 @@ class SpecialistSpec:
     extra_updates: Callable[[Any], dict[str, Any]] = field(default=_no_extra)
 
 
+# The four specialists. The lambdas copy extra fields from the output into the state:
+# the analyst's leads, and the money-trail's suspected typology.
 SPECS: dict[SpecialistName, SpecialistSpec] = {
     "transaction_analyst": SpecialistSpec(
         "transaction_analyst", TransactionAnalysis, lambda out: {"leads": out.leads}
@@ -54,11 +58,16 @@ SPECS: dict[SpecialistName, SpecialistSpec] = {
 }
 
 
+# Build the node for one specialist. Same code for all four; only the spec, prompt and tools
+# change.
 def make_node(name: SpecialistName, model: BaseChatModel, tools: Sequence[BaseTool]) -> Node:
     spec = SPECS[name]
     prompt = load_prompt(name)
 
     async def specialist(task: SpecialistTask) -> dict[str, Any]:
+        # 1) Run the model with this specialist's tools. 2) Turn its findings into ledger entries
+        # with
+        # IDs. The model never picks IDs itself: only the ledger does.
         out = await run_structured(model, tools, prompt, render_task(task), spec.schema, name)
         entries = add_findings(task["ledger"], name, out.findings, task["round"])
         return {
@@ -68,5 +77,7 @@ def make_node(name: SpecialistName, model: BaseChatModel, tools: Sequence[BaseTo
             **spec.extra_updates(out),
         }
 
+    # Give the function the specialist's name, so traces and errors show "money_trail", not
+    # "specialist".
     specialist.__name__ = name
     return specialist

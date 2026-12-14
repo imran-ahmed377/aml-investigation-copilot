@@ -8,6 +8,8 @@ from langchain_core.language_models import BaseChatModel
 from copilot.config import Settings
 
 
+# temperature=0 makes the models as repeatable as possible, which matters for evals.
+# Two model roles: a strong one for thinking work, a cheap one for many small tool calls.
 def orchestrator_model(settings: Settings) -> BaseChatModel:
     """The stronger model: plans, writes and reviews."""
     return init_chat_model(settings.orchestrator_model, temperature=0)

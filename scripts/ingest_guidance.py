@@ -18,6 +18,8 @@ from copilot.config import get_settings
 from copilot.data.guidance import GuidanceChunk, chunk_html
 from copilot.data.vectors import vector_literal
 
+# The two FINTRAC (Canada's financial intelligence unit) pages we index: the money laundering
+# indicators, and the guidance on suspicious transaction reports (STR).
 SOURCES = [
     "https://fintrac-canafe.canada.ca/guidance-directives/transaction-operation/"
     "indicators-indicateurs/fin_mltf-eng",
@@ -26,6 +28,8 @@ SOURCES = [
 ]
 
 
+# Download each page and split it into chunks (copilot/data/guidance.py does the splitting).
+# raise_for_status() stops with an error if the page could not be loaded (e.g. 404).
 def fetch_chunks() -> list[GuidanceChunk]:
     chunks: list[GuidanceChunk] = []
     headers = {"User-Agent": "aml-investigation-copilot (learning project)"}
@@ -45,17 +49,24 @@ def main() -> None:
     args = parser.parse_args()
 
     chunks = fetch_chunks()
+    # --dry-run: show the first chunks and stop, so you can check them before embedding.
     if args.dry_run:
         for chunk in chunks[:5]:
             print(f"\n[{chunk.section}] {chunk.text[:200]}")
         return
 
+    # Imported here, not at the top, so --dry-run works without the `rag` extra installed.
     from fastembed import TextEmbedding
 
     settings = get_settings()
     model = TextEmbedding(model_name=settings.embedding_model)
+    # Embed every chunk. passage_embed is for the stored texts; the server uses query_embed for the
+    # search text. Some models treat the two differently.
     vectors = list(model.passage_embed([chunk.text for chunk in chunks]))
     with psycopg.connect(settings.database_url) as conn:
+        # Replace all stored chunks with the new ones. zip(..., strict=True) fails loudly if there
+        # is
+        # not exactly one vector per chunk.
         conn.execute("TRUNCATE investigation.guidance_chunks")
         with conn.cursor() as cur:
             cur.executemany(

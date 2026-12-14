@@ -17,14 +17,17 @@ from langchain_core.outputs import LLMResult
 PRICES_PER_MTOK: dict[str, tuple[float, float]] = {}
 
 
+# Raised when a case uses too many tokens or too much money. It stops the run.
 class BudgetExceededError(RuntimeError):
     pass
 
 
+# Add up the tokens of every model used in the run.
 def total_tokens(usage_by_model: dict[str, Any]) -> int:
     return sum(int(usage.get("total_tokens", 0)) for usage in usage_by_model.values())
 
 
+# price per million tokens * tokens / 1,000,000, for input and output separately.
 def cost_usd(usage_by_model: dict[str, Any]) -> float | None:
     """Cost of a run, or None if any model used has no price in PRICES_PER_MTOK."""
     total = 0.0
@@ -50,6 +53,8 @@ class BudgetGuard(UsageMetadataCallbackHandler):
         self.max_tokens = max_tokens
         self.max_usd = max_usd
 
+    # LangChain calls this after every model call. The parent class adds the new usage to
+    # self.usage_metadata; then we check both limits.
     def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
         super().on_llm_end(response, **kwargs)
         used = total_tokens(self.usage_metadata)

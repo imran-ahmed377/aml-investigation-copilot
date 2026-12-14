@@ -23,10 +23,12 @@ from copilot.tools.mcp_bridge import load_agent_tools
 
 async def make_nodes(real: frozenset[str], settings: Settings | None = None) -> AgentNodes:
     settings = settings or get_settings()
+    # Start with a fake for every agent. Then replace only the ones named in REAL_AGENTS.
     nodes = {name: getattr(fakes, name) for name in AGENT_NAMES}
     if not real:
         return AgentNodes(**nodes)
 
+    # The thinking agents share the strong model. It is created only if one of them is real.
     if real & {"orchestrator", "writer", "reviewer"}:
         strong = orchestrator_model(settings)
         if "orchestrator" in real:
@@ -38,6 +40,8 @@ async def make_nodes(real: frozenset[str], settings: Settings | None = None) -> 
         if "reviewer" in real:
             nodes["reviewer"] = reviewer_agent.make_node(strong)
 
+    # The specialists share the cheaper model, but each gets its OWN tools, loaded from its MCP
+    # server through the allowlist (tools/mcp_bridge.py).
     if real & set(SPECIALISTS):
         fast = specialist_model(settings)
         for name in SPECIALISTS:

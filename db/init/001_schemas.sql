@@ -4,6 +4,7 @@
 --   eval           ground truth for scoring; agents can never read it
 --   ops            what the app writes: cases, decisions, final reports
 
+-- pgvector: adds the `vector` column type and similarity search, used for the guidance chunks.
 CREATE EXTENSION IF NOT EXISTS vector;
 
 CREATE SCHEMA IF NOT EXISTS investigation;
@@ -32,6 +33,8 @@ CREATE TABLE investigation.transactions (
     receiving_currency  TEXT NOT NULL,
     payment_format      TEXT NOT NULL
 );
+-- Every tool looks up one account in a time window, so index (account, time) in both
+-- directions. Without these, each query would scan millions of rows.
 CREATE INDEX transactions_from_ts ON investigation.transactions (from_account, ts);
 CREATE INDEX transactions_to_ts ON investigation.transactions (to_account, ts);
 
@@ -76,11 +79,14 @@ CREATE TABLE investigation.guidance_chunks (
     text        TEXT NOT NULL,
     embedding   vector(384) NOT NULL
 );
+-- HNSW index: fast approximate "nearest neighbour" search using cosine distance (the `<=>`
+-- operator in guidance_server.py).
 CREATE INDEX guidance_chunks_embedding ON investigation.guidance_chunks
     USING hnsw (embedding vector_cosine_ops);
 
 -- ---------------------------------------------------------------- eval (labels)
 
+-- The laundering label of every transaction, kept apart from investigation.transactions.
 CREATE TABLE eval.transaction_labels (
     txn_id         BIGINT PRIMARY KEY,
     is_laundering  BOOLEAN NOT NULL
@@ -93,12 +99,14 @@ CREATE TABLE eval.laundering_attempts (
     description  TEXT
 );
 
+-- Which transactions belong to which laundering attempt.
 CREATE TABLE eval.attempt_transactions (
     attempt_id  INTEGER NOT NULL REFERENCES eval.laundering_attempts (attempt_id),
     txn_id      BIGINT NOT NULL,
     PRIMARY KEY (attempt_id, txn_id)
 );
 
+-- The right answer for each alert, and its split: dev (for tuning) or final (held out).
 CREATE TABLE eval.alert_truth (
     alert_id       TEXT PRIMARY KEY,
     split          TEXT NOT NULL CHECK (split IN ('dev', 'final')),
@@ -108,6 +116,8 @@ CREATE TABLE eval.alert_truth (
 
 -- ---------------------------------------------------------------- ops (app writes)
 
+-- Audit trail: cases, every human decision (a case can have several), and the final report
+-- with the ledger it cites. The app does not write these yet: that is a Week 5 task.
 CREATE TABLE ops.cases (
     case_id     TEXT PRIMARY KEY,
     alert_id    TEXT NOT NULL,

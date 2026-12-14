@@ -1,5 +1,8 @@
 """Pydantic models for everything agents read or write. No agent returns free text."""
 
+# Re-export every schema, so the rest of the code can write `from copilot.schemas import Alert`.
+# The files below are grouped by topic: the alert, shared names, evidence, specialist outputs
+# and the final report.
 from copilot.schemas.alert import Alert
 from copilot.schemas.common import SPECIALISTS, SpecialistName, Typology
 from copilot.schemas.evidence import EvidenceRef, FindingDraft, LedgerEntry

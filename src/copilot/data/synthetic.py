@@ -7,6 +7,8 @@ import string
 from datetime import date, timedelta
 from typing import Any
 
+# Weighted lists: "Canada" appears 60 times, so rng.choice picks it about 60% of the time.
+# A few higher-risk countries appear once each.
 COUNTRIES = (
     ["Canada"] * 60
     + ["United States"] * 15
@@ -27,11 +29,16 @@ OCCUPATIONS = (
 )
 
 
+# Used to plant watchlist names that are ALMOST a customer's name, so the fuzzy screening has
+# something realistic to find.
 def near_miss(name: str, rng: random.Random) -> str:
     """One small spelling change (swap, drop, double or replace a letter). Never returns `name`."""
+    # Only change letters, never the first or last one, so the name still looks like the original.
     letters = [i for i, ch in enumerate(name) if ch.isalpha()]
     if len(letters) < 3:
         return name + "e"
+    # Try a random edit; give up after 20 tries and add an "e" instead, so we always return
+    # something different from the input.
     for _ in range(20):
         i = rng.choice(letters[1:-1])
         chars = list(name)
@@ -59,6 +66,8 @@ def make_profile(
     mismatch: bool,
 ) -> dict[str, Any]:
     """A KYC profile. With mismatch=True the declared volume is far below observed activity."""
+    # The declared volume is the observed volume times a factor. With mismatch=True the customer
+    # declared only 5-20% of what they really move: a red flag for the screener to find.
     factor = rng.uniform(0.05, 0.2) if mismatch else rng.uniform(0.8, 1.6)
     risk = rng.choices(["low", "medium", "high"], weights=[70, 25, 5])[0]
     return {

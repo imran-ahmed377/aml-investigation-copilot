@@ -34,6 +34,8 @@ GROUP BY a.account_id, span.days
 """
 
 
+# Options: how many profiles get a false declared volume, how big the watchlist is, how many
+# near-miss names to plant, and the random seed (same seed = same data).
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mismatch-share", type=float, default=0.03)
@@ -42,11 +44,14 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
 
+    # Both random sources are seeded, so the generated data is the same on every run.
+    # Faker makes realistic fake names; "en_CA" gives Canadian-style names.
     rng = random.Random(args.seed)
     fake = Faker("en_CA")
     fake.seed_instance(args.seed)
 
     with psycopg.connect(get_settings().database_url) as conn:
+        # Read each account's activity, then empty the two tables (so a re-run starts clean).
         activity = conn.execute(ACTIVITY_SQL).fetchall()
         conn.execute("TRUNCATE investigation.customers, investigation.watchlist")
         names: list[str] = []
@@ -57,6 +62,9 @@ def main() -> None:
                 "expected_monthly_volume, risk_rating, onboarded_on) FROM STDIN"
             ) as copy,
         ):
+            # One profile per account. The monthly volume is the account's total outgoing money
+            # scaled to
+            # 30 days. A small random share of accounts gets a false (too low) declared volume.
             for account_id, total_out, days in activity:
                 name = fake.name()
                 names.append(name)
@@ -77,6 +85,10 @@ def main() -> None:
                 )
         print(f"Generated {len(names):,} customer profiles")
 
+        # The watchlist: invented names that should NOT match anyone, plus near-miss spellings of
+        # real
+        # customer names (IDs "WL-P...") that SHOULD match. Screening must catch the second kind
+        # without flagging the first.
         entries = [(f"WL-{i:04d}", fake.name(), [], fake.country()) for i in range(args.watchlist)]
         for i, name in enumerate(rng.sample(names, min(args.near_misses, len(names)))):
             entries.append((f"WL-P{i:03d}", near_miss(name, rng), [], "Canada"))

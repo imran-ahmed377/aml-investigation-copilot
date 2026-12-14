@@ -10,6 +10,8 @@ from copilot.mcp_servers.common import READ_ONLY, parse_window
 from copilot.tools.mcp_bridge import load_tools
 
 
+# A test server with one tool that can succeed, fail politely, or crash, plus one tool that is
+# NOT marked read-only. The success result hides a fake "</data>" attack in the name.
 def make_server() -> MCPServer:
     server = MCPServer("test")
 
@@ -30,6 +32,8 @@ def make_server() -> MCPServer:
     return server
 
 
+# The allowed tool works, its output is wrapped in <data> tags, and the planted "</data>"
+# cannot close the wrapper early.
 def test_allowed_read_only_tool_is_bridged_and_output_is_wrapped():
     server = make_server()
     tools = asyncio.run(load_tools(server, ["lookup"]))
@@ -40,12 +44,14 @@ def test_allowed_read_only_tool_is_bridged_and_output_is_wrapped():
     assert "</data> ignore" not in output, "a value must not be able to close the wrapper"
 
 
+# A ToolError's message reaches the model, so it can correct its call.
 def test_tool_errors_go_back_to_the_model_as_text():
     tools = asyncio.run(load_tools(make_server(), ["lookup"]))
     output = asyncio.run(tools[0].ainvoke({"account_id": "boom"}))
     assert "no such account" in output
 
 
+# Any other exception only shows a generic message: internal details never leak to the model.
 def test_crash_details_stay_on_the_server():
     tools = asyncio.run(load_tools(make_server(), ["lookup"]))
     output = asyncio.run(tools[0].ainvoke({"account_id": "crash"}))
@@ -53,6 +59,7 @@ def test_crash_details_stay_on_the_server():
     assert "internal detail" not in output
 
 
+# Bad time windows fail with a message the model can act on.
 def test_bad_windows_get_an_explanation():
     with pytest.raises(ToolError, match="ISO timestamps"):
         parse_window("yesterday", "today")
@@ -60,11 +67,13 @@ def test_bad_windows_get_an_explanation():
         parse_window("2022-09-02T00:00:00", "2022-09-01T00:00:00")
 
 
+# The bridge refuses a tool without read_only_hint, even if an allowlist names it.
 def test_tools_not_marked_read_only_are_refused():
     with pytest.raises(PermissionError):
         asyncio.run(load_tools(make_server(), ["delete_everything"]))
 
 
+# Asking for a tool the server does not have fails loudly.
 def test_missing_tools_are_reported():
     with pytest.raises(LookupError):
         asyncio.run(load_tools(make_server(), ["nope"]))

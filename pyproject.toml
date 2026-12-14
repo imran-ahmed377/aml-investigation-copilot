@@ -1,3 +1,4 @@
+# How the package is built: hatchling turns src/copilot into an installable package.
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
@@ -11,6 +12,8 @@ requires-python = ">=3.12"
 license = "MIT"
 authors = [{ name = "Imran Ahmed" }]
 keywords = ["agentic-ai", "multi-agent", "langgraph", "mcp", "aml", "llm-evaluation"]
+# What every install needs. `>=1.3,<2` means "1.3 or newer, but not 2.x", because a new major
+# version may break things.
 dependencies = [
   "langgraph>=1.3,<2",
   "langgraph-checkpoint-postgres>=3.2",
@@ -30,6 +33,8 @@ dependencies = [
   "httpx>=0.29",
 ]
 
+# "Extras": installed only when asked for, e.g. pip install -e ".[rag,ui]".
+# `make setup` installs them all.
 [project.optional-dependencies]
 anthropic = ["langchain-anthropic>=1.9"]
 rag = ["fastembed>=0.9"]
@@ -39,6 +44,7 @@ tracing = ["langsmith>=0.16"]
 dev = ["pytest>=9.2", "ruff>=0.17"]
 all = ["aml-investigation-copilot[anthropic,rag,data,ui,tracing,dev]"]
 
+# Installing the package also creates a `copilot` command that runs copilot.cli:main.
 [project.scripts]
 copilot = "copilot.cli:main"
 
@@ -50,12 +56,15 @@ line-length = 100
 target-version = "py312"
 src = ["src", "tests", "evals", "scripts", "ui", "learning"]
 
+# Rule groups: E = style errors, F = real mistakes (unused imports, undefined names),
+# I = import order, B = likely bugs, UP = modern Python syntax, SIM = simpler code.
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["copilot", "evals"]
 
+# The "db" marker is how tests/test_db_roles.py marks the tests that need Postgres.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [

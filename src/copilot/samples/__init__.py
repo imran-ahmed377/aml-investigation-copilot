@@ -13,12 +13,15 @@ from importlib.resources import files
 from copilot.schemas import Alert, Typology
 
 
+# The known right answer for a sample alert. It is kept apart from the Alert, so the answer
+# never reaches the agents (only the evals look at it).
 @dataclass(frozen=True)
 class Truth:
     is_laundering: bool
     typology: Typology | None
 
 
+# Read the bundled alerts.jsonl (one JSON object per line).
 def load_sample_cases() -> list[tuple[Alert, Truth]]:
     text = files("copilot.samples").joinpath("alerts.jsonl").read_text(encoding="utf-8")
     cases = []
@@ -26,11 +29,13 @@ def load_sample_cases() -> list[tuple[Alert, Truth]]:
         if not line.strip():
             continue
         record = json.loads(line)
+        # pop() removes "truth" from the record, so the Alert is built without it.
         truth = record.pop("truth")
         typology = Typology(truth["typology"]) if truth.get("typology") else None
         cases.append((Alert.model_validate(record), Truth(truth["is_laundering"], typology)))
     return cases
 
 
+# Just the alerts, without the answers: what the CLI and the API use.
 def load_sample_alerts() -> list[Alert]:
     return [alert for alert, _ in load_sample_cases()]

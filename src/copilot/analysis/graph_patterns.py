@@ -14,6 +14,7 @@ import networkx as nx
 from copilot.schemas import Typology
 
 
+# A "directed graph": accounts are nodes, and an arrow A -> B means A sent money to B.
 def build_digraph(edges: Iterable[tuple[str, str, int]]) -> nx.DiGraph:
     """Edges are (from_account, to_account, transaction_count); repeated pairs add up."""
     graph = nx.DiGraph()
@@ -25,6 +26,8 @@ def build_digraph(edges: Iterable[tuple[str, str, int]]) -> nx.DiGraph:
     return graph
 
 
+# A cycle means money comes back to where it started (A -> B -> C -> A), a classic laundering
+# sign.
 def cycles_through(
     graph: nx.DiGraph, node: str, max_len: int = 6, limit: int = 20
 ) -> list[list[str]]:
@@ -32,25 +35,31 @@ def cycles_through(
     there."""
     if node not in graph:
         return []
+    # A generator: cycles are found one at a time, and islice stops after `limit`, so a large
+    # graph cannot make this run forever.
     found = (cycle for cycle in nx.simple_cycles(graph, length_bound=max_len) if node in cycle)
     rotated = []
     for cycle in islice(found, limit):
+        # Rotate each cycle so it starts at our account: [B, C, A] becomes [A, B, C].
         i = cycle.index(node)
         rotated.append(cycle[i:] + cycle[:i])
     return rotated
 
 
+# How many accounts send money to this one (in) and receive money from it (out).
 def fan_profile(graph: nx.DiGraph, node: str) -> dict[str, int]:
     if node not in graph:
         return {"in_degree": 0, "out_degree": 0}
     return {"in_degree": graph.in_degree(node), "out_degree": graph.out_degree(node)}
 
 
+# Scatter-gather: the money splits into many accounts, then comes back together in one.
 def _scatter_gather(graph: nx.DiGraph, node: str, fan_threshold: int) -> bool:
     """node fans out to intermediates whose funds converge on one account."""
     middles = list(graph.successors(node))
     if len(middles) < fan_threshold:
         return False
+    # Count, for each account two steps away, how many of the middle accounts pay into it.
     sinks: dict[str, int] = {}
     for middle in middles:
         for sink in graph.successors(middle):
@@ -59,6 +68,8 @@ def _scatter_gather(graph: nx.DiGraph, node: str, fan_threshold: int) -> bool:
     return any(count >= fan_threshold for count in sinks.values())
 
 
+# Check the most specific patterns first (cycle, scatter-gather), then the simple fans.
+# "fan_threshold" is how many accounts count as "many" (5 by default).
 def guess_shape(graph: nx.DiGraph, node: str, fan_threshold: int = 5) -> Typology:
     """A heuristic hint for the money-trail agent, not a verdict."""
     if cycles_through(graph, node, limit=1):

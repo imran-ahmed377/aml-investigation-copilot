@@ -18,6 +18,8 @@ from copilot.graph.state import InvestigationState
 from copilot.schemas import ReviewVerdict
 
 
+# What the review model returns. It is smaller than ReviewVerdict on purpose: the model only
+# judges support; the citation check is done by code, not by the model.
 class SupportJudgement(BaseModel):
     unsupported_claims: list[str] = Field(
         default_factory=list,
@@ -31,8 +33,10 @@ def make_node(model: BaseChatModel) -> Node:
 
     async def reviewer(state: InvestigationState) -> dict[str, Any]:
         rounds = state.get("review_rounds", 0) + 1
+        # Step 1, free and certain: plain code checks that every cited ID exists in the ledger.
         check = check_citations(state["draft"], state.get("ledger", []))
         if not check.ok:
+            # If that fails, send the draft back at once, with no model call.
             verdict = ReviewVerdict(
                 passed=False,
                 unknown_ledger_ids=check.unknown_ids,
@@ -40,6 +44,9 @@ def make_node(model: BaseChatModel) -> Node:
                 gaps=[f"Cite only ledger IDs. Unknown: {', '.join(check.unknown_ids) or 'none'}"],
             )
         else:
+            # Step 2, only when the citations are valid: a model checks whether each cited entry
+            # really
+            # supports its sentence. That needs understanding, so it needs a model.
             judgement = await run_structured(
                 model, [], prompt, render_case(state), SupportJudgement, "reviewer"
             )
@@ -48,6 +55,7 @@ def make_node(model: BaseChatModel) -> Node:
                 unsupported_claims=judgement.unsupported_claims,
                 gaps=judgement.gaps if judgement.unsupported_claims else [],
             )
+        # The verdict's gaps go into the state, so the orchestrator sees them on the next round.
         outcome = "passed" if verdict.passed else "sent back"
         return {
             "review": verdict,

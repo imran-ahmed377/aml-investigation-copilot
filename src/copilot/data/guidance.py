@@ -11,10 +11,12 @@ from dataclasses import dataclass
 
 from bs4 import BeautifulSoup
 
+# Skip pieces of text too short to be a real indicator (menu items, "Back to top", ...).
 MIN_ITEM_CHARS = 30
 MIN_PARAGRAPH_CHARS = 120
 
 
+# One piece of guidance that will be embedded and stored in investigation.guidance_chunks.
 @dataclass(frozen=True)
 class GuidanceChunk:
     chunk_id: str
@@ -24,11 +26,15 @@ class GuidanceChunk:
     text: str
 
 
+# A stable ID from the URL and the text: the same chunk always gets the same ID, so running
+# the ingest twice does not create duplicates.
 def _chunk_id(url: str, text: str) -> str:
     return hashlib.sha1(f"{url}\n{text}".encode()).hexdigest()[:16]
 
 
 def chunk_html(html: str, source_url: str) -> list[GuidanceChunk]:
+    # Parse the page. The title comes from the <h1>; the content from <main> when the page has one
+    # (this skips menus and footers).
     soup = BeautifulSoup(html, "html.parser")
     h1 = soup.find("h1")
     title = h1.get_text(" ", strip=True) if h1 else source_url
@@ -36,6 +42,8 @@ def chunk_html(html: str, source_url: str) -> list[GuidanceChunk]:
     section: str | None = None
     chunks: list[GuidanceChunk] = []
     seen: set[str] = set()
+    # Walk the page from top to bottom. Headings change the current section; list items and long
+    # paragraphs become chunks, each tagged with the section it sits in.
     for element in root.find_all(["h2", "h3", "h4", "li", "p"]):
         text = element.get_text(" ", strip=True)
         if element.name in ("h2", "h3", "h4"):
@@ -43,10 +51,13 @@ def chunk_html(html: str, source_url: str) -> list[GuidanceChunk]:
             continue
         if element.name == "li" and element.find_parent("li") is not None:
             continue  # nested items are already inside their parent's text
+        # A paragraph inside a list item is already part of that item; short paragraphs carry too
+        # little meaning to be useful on their own.
         if element.name == "p" and (
             element.find_parent("li") is not None or len(text) < MIN_PARAGRAPH_CHARS
         ):
             continue
+        # Skip short text and exact duplicates.
         if len(text) < MIN_ITEM_CHARS or text in seen:
             continue
         seen.add(text)

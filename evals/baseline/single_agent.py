@@ -25,10 +25,12 @@ from pydantic import BaseModel, Field
 from copilot.schemas import CaseReport, FindingDraft
 
 
+# What the single agent must return: its findings and a report, in one object.
 class BaselineOutput(BaseModel):
     findings: list[FindingDraft] = Field(default_factory=list)
     report: CaseReport
 
 
+# Not written yet: this is a Week 4 task (see TASKS.md and the plan in the docstring above).
 def build_baseline_graph(*args, **kwargs):
     raise NotImplementedError("Week 4: build the single-agent baseline (see the module docstring)")

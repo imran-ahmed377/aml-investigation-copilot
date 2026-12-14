@@ -4,6 +4,8 @@ from pydantic import ValidationError
 from copilot.schemas import Claim, EvidenceRef, FindingDraft, LedgerEntry, Typology
 
 
+# These tests check that the schemas themselves enforce the rules, before any agent runs.
+# pytest.raises(ValidationError) means: the test passes only if this line FAILS validation.
 def test_claim_must_cite_at_least_one_ledger_entry():
     with pytest.raises(ValidationError):
         Claim(text="Funds moved quickly.", ledger_ids=[])
@@ -14,6 +16,7 @@ def test_finding_needs_evidence():
         FindingDraft(claim="Something happened.", evidence=[])
 
 
+# A valid ID is accepted; a badly shaped ID is rejected.
 def test_ledger_ids_follow_the_agent_prefix_pattern():
     evidence = [EvidenceRef(kind="transaction", ref="42")]
     LedgerEntry(
@@ -25,6 +28,7 @@ def test_ledger_ids_follow_the_agent_prefix_pattern():
         )
 
 
+# parametrize runs the same test once per (label, expected) pair: five tests from one function.
 @pytest.mark.parametrize(
     ("label", "expected"),
     [

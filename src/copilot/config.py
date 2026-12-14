@@ -13,8 +13,10 @@ from typing import Literal
 from dotenv import load_dotenv
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# The file with local secrets and settings. It is never committed (see .gitignore).
 ENV_FILE = ".env"  # relative to the working directory, like `make` and `docker compose`
 
+# All seven agents, in the order they usually run. REAL_AGENTS may only use these names.
 AGENT_NAMES: tuple[str, ...] = (
     "orchestrator",
     "transaction_analyst",
@@ -26,7 +28,10 @@ AGENT_NAMES: tuple[str, ...] = (
 )
 
 
+# Every setting the app uses, with a safe default. pydantic-settings fills each field from the
+# environment variable of the same name (in capitals), e.g. MAX_STEPS_PER_CASE.
 class Settings(BaseSettings):
+    # extra="ignore": other variables in .env (like the API key) do not cause an error.
     model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 
     # Models: LangChain init_chat_model strings, "<provider>:<model>".
@@ -57,17 +62,20 @@ class Settings(BaseSettings):
 
     embedding_model: str = "BAAI/bge-small-en-v1.5"
 
+    # The REAL_AGENTS text as a set of agent names (see parse_agent_list below).
     def real_agent_set(self) -> frozenset[str]:
         return parse_agent_list(self.real_agents)
 
 
 def parse_agent_list(value: str) -> frozenset[str]:
     """Turn "none", "all" or "orchestrator,writer" into a set of agent names."""
+    # Clean the text, then handle the two special words first: "none" and "all".
     cleaned = value.strip().lower()
     if cleaned in ("", "none"):
         return frozenset()
     if cleaned == "all":
         return frozenset(AGENT_NAMES)
+    # Otherwise it is a comma list. Reject typos early, with a clear message.
     names = frozenset(part.strip() for part in cleaned.split(",") if part.strip())
     unknown = names - set(AGENT_NAMES)
     if unknown:
@@ -75,6 +83,7 @@ def parse_agent_list(value: str) -> frozenset[str]:
     return names
 
 
+# lru_cache: the settings are built once, then the same object is returned every time.
 @lru_cache
 def get_settings() -> Settings:
     # Settings reads .env on its own, but only into its fields. Export the file too, for the

@@ -1,3 +1,5 @@
+# conftest.py is loaded by pytest before any test. Fixtures defined here can be used by every
+# test file just by naming them as a test's argument (e.g. `def test_x(suspicious_alert):`).
 from __future__ import annotations
 
 import os
@@ -12,6 +14,8 @@ from copilot.schemas import Alert
 os.environ.setdefault("LANGSMITH_TRACING", "false")
 
 
+# A pytest "hook": pytest calls it after it has found all the tests. Tests marked as
+# database tests (pytest.mark.db) are skipped when there is no database to run them against.
 def pytest_collection_modifyitems(config, items):
     """Database tests run only when DATABASE_URL points at an initialised Postgres."""
     if os.environ.get("DATABASE_URL"):
@@ -22,6 +26,8 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
+# Two ready-made alerts. The fake agents treat "fan_out" in the reason as suspicious, and
+# "payroll_spike" as normal, so one should be escalated and the other closed.
 @pytest.fixture
 def suspicious_alert() -> Alert:
     return Alert(

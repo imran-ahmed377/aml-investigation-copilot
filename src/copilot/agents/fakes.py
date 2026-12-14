@@ -27,10 +27,13 @@ from copilot.schemas import (
     Typology,
 )
 
+# A real guidance page, so the fake policy finding cites something that exists.
 FINTRAC_INDICATORS_URL = (
     "https://fintrac-canafe.canada.ca/guidance-directives/transaction-operation/"
     "indicators-indicateurs/fin_mltf-eng"
 )
+# If the alert's reason contains one of these words, the fakes act as if the case is
+# suspicious (and the report recommends escalation). Otherwise they find nothing unusual.
 SUSPICIOUS_WORDS = ("fan_out", "fan_in", "cycle", "structuring", "velocity", "layering")
 
 
@@ -38,6 +41,7 @@ def _suspicious(alert: Alert) -> bool:
     return any(word in alert.reason for word in SUSPICIOUS_WORDS)
 
 
+# Guess the laundering pattern from the alert's reason, e.g. "fan_out" -> Typology.FAN_OUT.
 def _typology(alert: Alert) -> Typology:
     for word, typology in (
         ("fan_out", Typology.FAN_OUT),
@@ -49,6 +53,8 @@ def _typology(alert: Alert) -> Typology:
     return Typology.NONE
 
 
+# Make up n transaction IDs. The random generator is seeded with the alert ID, so the same
+# alert always gets the same IDs: the dry run gives the same output every time.
 def _txn_refs(alert: Alert, n: int) -> list[EvidenceRef]:
     rng = random.Random(alert.alert_id)
     return [
@@ -56,12 +62,17 @@ def _txn_refs(alert: Alert, n: int) -> list[EvidenceRef]:
     ]
 
 
+# The one-line log message every specialist adds to "events".
 def _event(agent: str, entries: list) -> list[str]:
     return [f"{agent}: {len(entries)} finding(s) {', '.join(e.id for e in entries)}"]
 
 
+# The fake orchestrator follows a fixed script instead of thinking:
+# round 1: transaction analyst + screener; round 2: money trail + policy; then the writer.
+# Open gaps from the reviewer or the human always come first.
 def orchestrator(state: InvestigationState) -> dict[str, Any]:
     round_ = state.get("round", 0) + 1
+    # Which specialists already have findings in the ledger. This tells us how far the script got.
     ran = {entry.agent for entry in state.get("ledger", [])}
     gaps = state.get("gaps", [])
     if gaps:
@@ -92,6 +103,7 @@ def orchestrator(state: InvestigationState) -> dict[str, Any]:
     else:
         delegations = []
         plan = "The ledger supports a recommendation."
+    # Same return shape as the real orchestrator (agents/orchestrator.py).
     targets = ", ".join(d.agent for d in delegations) or "writer"
     return {
         "round": round_,
@@ -105,6 +117,8 @@ def orchestrator(state: InvestigationState) -> dict[str, Any]:
     }
 
 
+# Three cases: a follow-up after a review, a suspicious alert, or a normal one.
+# A suspicious alert also produces two leads for the money-trail specialist.
 def transaction_analyst(task: SpecialistTask) -> dict[str, Any]:
     alert = task["alert"]
     if task["instruction"].startswith("Follow up"):
@@ -144,6 +158,7 @@ def transaction_analyst(task: SpecialistTask) -> dict[str, Any]:
             )
         ]
         leads = []
+    # Like the real specialists, the fakes send their findings through the ledger to get IDs.
     entries = add_findings(task["ledger"], "transaction_analyst", findings, task["round"])
     return {
         "ledger": entries,
@@ -153,6 +168,8 @@ def transaction_analyst(task: SpecialistTask) -> dict[str, Any]:
     }
 
 
+# Reports a pattern if the reason names one, a vaguer trail if the alert is suspicious,
+# and a stable set of counterparties otherwise.
 def money_trail(task: SpecialistTask) -> dict[str, Any]:
     alert = task["alert"]
     typology = _typology(alert)
@@ -180,6 +197,8 @@ def money_trail(task: SpecialistTask) -> dict[str, Any]:
     }
 
 
+# The screener never finds a name match; for suspicious alerts it also flags that activity
+# does not fit the customer's profile. insert(0, ...) puts that finding first.
 def screener(task: SpecialistTask) -> dict[str, Any]:
     alert = task["alert"]
     findings = [
@@ -202,6 +221,7 @@ def screener(task: SpecialistTask) -> dict[str, Any]:
     return {"ledger": entries, "steps": 1, "events": _event("screener", entries)}
 
 
+# One finding that links (or does not link) the case to FINTRAC's indicators.
 def policy(task: SpecialistTask) -> dict[str, Any]:
     if _suspicious(task["alert"]):
         claim = "The findings match FINTRAC indicators for rapid movement of funds."
@@ -220,12 +240,16 @@ def policy(task: SpecialistTask) -> dict[str, Any]:
     return {"ledger": entries, "steps": 1, "events": _event("policy", entries)}
 
 
+# Builds a report from the ledger: high-confidence findings become red flags, and any red
+# flag means "escalate".
 def writer(state: InvestigationState) -> dict[str, Any]:
     ledger = state.get("ledger", [])
     alert = state["alert"]
     high = [entry for entry in ledger if entry.confidence == "high"]
     first_id = ledger[0].id if ledger else "NONE"
     rationale_ids = [entry.id for entry in (high or ledger[:2])] or [first_id]
+    # On the FIRST draft only, cite "TXN-99", an ID that does not exist. The reviewer catches it
+    # and sends the draft back, so every dry run shows the review loop. The second draft is clean.
     if state.get("review_rounds", 0) == 0:
         rationale_ids = [*rationale_ids, "TXN-99"]  # deliberate mistake: shows the reviewer loop
     report = CaseReport(
@@ -255,6 +279,7 @@ def writer(state: InvestigationState) -> dict[str, Any]:
     }
 
 
+# Only the mechanical citation check. The real reviewer also asks a model about support.
 def reviewer(state: InvestigationState) -> dict[str, Any]:
     check = check_citations(state["draft"], state.get("ledger", []))
     rounds = state.get("review_rounds", 0) + 1
@@ -278,6 +303,7 @@ def reviewer(state: InvestigationState) -> dict[str, Any]:
     }
 
 
+# All seven fakes in one AgentNodes, ready to pass to build_graph().
 def fake_nodes() -> AgentNodes:
     return AgentNodes(
         orchestrator=orchestrator,

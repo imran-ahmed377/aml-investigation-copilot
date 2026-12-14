@@ -20,12 +20,15 @@ server = MCPServer(
     instructions="Read-only customer profiles and fuzzy watchlist screening.",
 )
 
+# The watchlist is small and rarely changes, so keep it in memory for 5 minutes instead of
+# reading it from the database on every call. _cache holds (time loaded, entries).
 _WATCHLIST_TTL_SECONDS = 300
 _cache: tuple[float, list[WatchEntry]] | None = None
 
 
 async def _watchlist() -> list[WatchEntry]:
     global _cache
+    # Reload when there is no cache yet, or when it is older than the TTL ("time to live").
     if _cache is None or time.monotonic() - _cache[0] > _WATCHLIST_TTL_SECONDS:
         rows = await fetch_all("SELECT entry_id, name, aliases FROM investigation.watchlist", {})
         entries = [WatchEntry(r["entry_id"], r["name"], tuple(r["aliases"] or ())) for r in rows]
@@ -33,6 +36,8 @@ async def _watchlist() -> list[WatchEntry]:
     return _cache[1]
 
 
+# Tool 1: what the bank knows about the customer (KYC = "know your customer"). The screener
+# compares this with the real activity.
 @server.tool(annotations=READ_ONLY)
 async def get_customer(
     account_id: Annotated[str, Field(description="Account ID, '<bank id>-<account number>'")],
@@ -48,9 +53,11 @@ async def get_customer(
         """,
         {"account": account_id},
     )
+    # Answer "not found" instead of failing, so the model can say so in a finding.
     return rows[0] if rows else {"found": False, "account_id": account_id}
 
 
+# Tool 2: fuzzy name matching. The scoring is plain code (analysis/name_matching.py).
 @server.tool(annotations=READ_ONLY)
 async def screen_name(
     name: str,

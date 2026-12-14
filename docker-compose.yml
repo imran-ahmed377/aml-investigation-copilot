@@ -3,6 +3,9 @@ name: aml-copilot
 # `docker compose up -d db` starts only the database.
 # `docker compose --profile app up --build` starts everything.
 
+# Settings shared by every app service. `&app` names this block (a YAML "anchor"), and each
+# service copies it in with `<<: *app`. The "app" profile means these services start only with
+# --profile app. depends_on waits until the database passes its health check.
 x-app: &app
   build: .
   profiles: ["app"]
@@ -14,6 +17,7 @@ x-app: &app
       condition: service_healthy
 
 services:
+  # Postgres with the pgvector extension.
   db:
     image: pgvector/pgvector:pg17
     environment:
@@ -26,14 +30,20 @@ services:
     ports:
       - "5432:5432"
     volumes:
+      # pgdata keeps the data between restarts. The init folder is mounted read-only into
+      # /docker-entrypoint-initdb.d: Postgres runs those files once, on the very first start.
       - pgdata:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro
+    # "Healthy" means Postgres accepts connections. $$ stops Compose from expanding the variable;
+    # the shell inside the container expands it instead.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-copilot} -d $${POSTGRES_DB:-copilot}"]
       interval: 5s
       timeout: 3s
       retries: 20
 
+  # The three MCP servers. MCP_HOST 0.0.0.0 lets other containers reach them. They connect as
+  # agent_reader, the read-only role. Inside Docker, the database's host name is "db".
   mcp-transactions:
     <<: *app
     command: python -m copilot.mcp_servers.transactions_server
@@ -58,6 +68,8 @@ services:
       AGENT_DATABASE_URL: postgresql://agent_reader:${AGENT_READER_PASSWORD:-agent_reader}@db:5432/${POSTGRES_DB:-copilot}
     ports: ["8103:8103"]
 
+  # The API connects as the owner role (it needs to write checkpoints), and finds the MCP
+  # servers by their service names.
   api:
     <<: *app
     command: uvicorn copilot.api.main:app --host 0.0.0.0 --port 8000
@@ -68,6 +80,7 @@ services:
       MCP_GUIDANCE_URL: http://mcp-guidance:8103/mcp
     ports: ["8000:8000"]
 
+  # The UI only needs to know where the API is.
   ui:
     <<: *app
     command: streamlit run ui/streamlit_app.py --server.address 0.0.0.0 --server.port 8501

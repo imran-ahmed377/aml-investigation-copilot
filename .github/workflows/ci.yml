@@ -2,20 +2,25 @@
 # Real-model evals run locally; see docs/evaluation.md.
 name: ci
 
+# When CI runs: on every push to main, on every pull request, and by hand (workflow_dispatch).
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
 
+# The workflow can only read the repository: the least access it needs.
 permissions:
   contents: read
 
+# A newer push to the same branch cancels the run still going for the older one.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Job 1: the checks that need no database. Each `run:` is a make target, so CI runs exactly
+  # what you run locally.
   checks:
     name: lint, tests, dry run, sample eval
     runs-on: ubuntu-latest
@@ -42,6 +47,8 @@ jobs:
       - name: Eval harness on the sample split, fake agents
         run: make eval-sample
 
+  # Job 2: proves on a real Postgres that agent_reader cannot read the labels or write.
+  # Both jobs run in parallel.
   label-firewall:
     name: label firewall (Postgres)
     runs-on: ubuntu-latest

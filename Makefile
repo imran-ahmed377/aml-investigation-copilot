@@ -1,9 +1,14 @@
+# .PHONY lists targets that are commands, not files, so `make` always runs them.
 .PHONY: help setup db-up db-down db-reset load-data profiles alerts guidance \
         mcp-transactions mcp-screening mcp-guidance api ui up dry-run run \
         test test-db lint format eval-sample eval-dev eval-final clean
 
+# ?= sets PY only if it is not set already. Override it to use the virtual env:
+# make test PY=.venv/bin/python
 PY ?= python
 
+# `make help` lists every target that has a "## description" after it. That text is both the
+# help message and the comment for each target below.
 help: ## Show the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
 

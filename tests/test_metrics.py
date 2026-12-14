@@ -7,6 +7,7 @@ from evals.metrics import CaseResult, summarize, to_markdown
 from evals.run_evals import run_case
 
 
+# A helper that builds a CaseResult, filling the fields these tests do not care about.
 def result(alert_id, truth, recommendation, truth_typ=None, pred_typ=None):
     return CaseResult(
         alert_id=alert_id,
@@ -23,6 +24,8 @@ def result(alert_id, truth, recommendation, truth_typ=None, pred_typ=None):
     )
 
 
+# One case of each kind (tp, fn, fp, tn), so recall and precision are both 1 / 2.
+# Only the two laundering cases count for typology accuracy: one right, one wrong.
 def test_summary_counts_and_ratios():
     summary = summarize(
         [
@@ -39,6 +42,7 @@ def test_summary_counts_and_ratios():
     assert summary["mean_cost_usd"] is None
 
 
+# With a baseline, the table gets a second column of numbers.
 def test_markdown_table_has_a_baseline_column_when_given():
     summary = summarize([result("a", True, "escalate")])
     table = to_markdown(summary, baseline=summary)
@@ -46,6 +50,8 @@ def test_markdown_table_has_a_baseline_column_when_given():
     assert "| Escalation recall | 100% | 100% |" in table
 
 
+# Run the real eval code (run_case) on the six bundled samples with fake agents. This is also
+# what CI checks with `make eval-sample`.
 def test_sample_split_end_to_end_with_fakes():
     graph = build_graph(fake_nodes())
     results = [asyncio.run(run_case(graph, alert, truth)) for alert, truth in load_sample_cases()]

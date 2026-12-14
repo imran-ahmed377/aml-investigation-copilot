@@ -32,6 +32,8 @@ from evals.metrics import CaseResult, faithfulness, summarize, to_markdown
 
 RESULTS = Path("evals/results")
 
+# CASES_SQL joins the alerts with their answers in the eval schema. Only the eval_reader role
+# may read that schema; the agents' role (agent_reader) cannot.
 CASES_SQL = """
 SELECT a.alert_id, a.account_id, a.window_start, a.window_end, a.reason,
        t.is_laundering, t.typology
@@ -41,6 +43,7 @@ ORDER BY a.alert_id
 """
 
 
+# The "sample" split comes from the bundled file; "dev" and "final" come from the database.
 def load_cases(split: str, limit: int | None) -> list[tuple[Alert, Truth]]:
     if split == "sample":
         cases = load_sample_cases()
@@ -57,19 +60,26 @@ def load_cases(split: str, limit: int | None) -> list[tuple[Alert, Truth]]:
     return cases[:limit] if limit else cases
 
 
+# Run one alert and score it.
 async def run_case(graph, alert: Alert, truth: Truth) -> CaseResult:
     settings = get_settings()
+    # A fresh budget guard per case: it counts this case's tokens and stops the run if it
+    # overspends. It is passed in "callbacks", so LangChain calls it after every model call.
     guard = BudgetGuard(settings.max_tokens_per_case, settings.max_usd_per_case)
     config = {
         "configurable": {"thread_id": f"eval-{alert.alert_id}-{uuid.uuid4().hex[:6]}"},
         "callbacks": [guard],
     }
+    # ainvoke() returns when the graph pauses at human_review. Evals never resume it: the draft's
+    # recommendation is the prediction we score.
     started = time.perf_counter()
     error = None
     try:
         await graph.ainvoke({"alert": alert}, config)
     except Exception as exc:  # recorded, so one failure does not stop the run
         error = f"{type(exc).__name__}: {exc}"
+    # Read the paused state and build the result. Even a failed run still gives its steps, time
+    # and tokens.
     values = (await graph.aget_state(config)).values
     draft = values.get("draft")
     return CaseResult(
@@ -88,6 +98,7 @@ async def run_case(graph, alert: Alert, truth: Truth) -> CaseResult:
     )
 
 
+# Build the graph once, run every case, then print and save the results.
 async def main_async(args: argparse.Namespace) -> None:
     settings = get_settings()
     real = frozenset() if args.dry_run else parse_agent_list(args.real)
@@ -105,10 +116,13 @@ async def main_async(args: argparse.Namespace) -> None:
         status = result.error or f"{result.recommendation} ({result.predicted_typology})"
         print(f"  {alert.alert_id}: {status}")
 
+    # Turn the case results into the scores and the markdown table.
     summary = summarize(results)
     table = to_markdown(summary)
     print("\n" + table)
 
+    # Save two files: every case as one JSON line (runs/, ignored by git), and the summary table
+    # (summary-<split>.md, committed).
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     runs = RESULTS / "runs"
     runs.mkdir(parents=True, exist_ok=True)
@@ -121,6 +135,7 @@ async def main_async(args: argparse.Namespace) -> None:
     )
 
 
+# The command-line options.
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--split", choices=["sample", "dev", "final"], default="sample")

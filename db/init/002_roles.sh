@@ -3,8 +3,12 @@
 # and in CI (where PGHOST and PGPASSWORD point psql at the service container).
 # No `set -u`: if this file loses its executable bit (e.g. on Windows), the Postgres image
 # sources it instead of running it, and -u would leak into the image's entrypoint shell.
+# -e: stop at the first command that fails. pipefail: a failure inside a pipe counts too.
 set -eo pipefail
 
+# Run the SQL below (the "heredoc" between <<'EOSQL' and EOSQL) with psql.
+# ON_ERROR_STOP=1 stops at the first SQL error. The two passwords come from environment
+# variables, with local defaults, and are passed in as psql variables (used as :'agent_pw').
 psql -v ON_ERROR_STOP=1 \
      --username "${POSTGRES_USER:-copilot}" \
      --dbname "${POSTGRES_DB:-copilot}" \
@@ -28,7 +32,10 @@ $$;
 ALTER ROLE agent_reader WITH LOGIN PASSWORD :'agent_pw';
 GRANT USAGE ON SCHEMA investigation TO agent_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA investigation TO agent_reader;
+-- DEFAULT PRIVILEGES: tables created in this schema LATER get the same SELECT grant.
 ALTER DEFAULT PRIVILEGES IN SCHEMA investigation GRANT SELECT ON TABLES TO agent_reader;
+-- Set on the role itself, so every session of this role starts read-only and with a timeout,
+-- whatever the client does. mcp_servers/common.py sets the same again (defence in depth).
 ALTER ROLE agent_reader SET default_transaction_read_only = on;
 ALTER ROLE agent_reader SET statement_timeout = '5s';
 

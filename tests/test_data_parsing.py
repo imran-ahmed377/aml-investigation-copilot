@@ -9,9 +9,12 @@ from copilot.data.synthetic import make_profile, near_miss
 from copilot.data.vectors import vector_literal
 from copilot.schemas import Typology
 
+# Small sample files in the same format as the real data, stored in tests/fixtures/.
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+# One real-looking CSV row (a self-transfer: the same account on both sides) turned into a
+# TxnRow. The last column "0" means "not laundering".
 def test_parse_txn_row():
     fields = (
         "2022/09/01 00:20,10,8000EBD30,10,8000EBD30,"
@@ -29,6 +32,7 @@ def test_account_key_strips_whitespace():
     assert account_key(" 012 ", "80011F990 ") == "012-80011F990"
 
 
+# The sample pattern file holds three attempts: fan-out (2 rows), cycle (3) and stack (1).
 def test_parse_patterns_groups_attempts_with_their_typology():
     lines = (FIXTURES / "HI-Small_Patterns_sample.txt").read_text().splitlines()
     attempts = parse_patterns(lines)
@@ -38,6 +42,8 @@ def test_parse_patterns_groups_attempts_with_their_typology():
     assert attempts[1].rows[0].payment_currency == "US Dollar"
 
 
+# The sample HTML page has traps on purpose: a nested list item, a too-short item, and a menu
+# outside <main>. None of them may become a separate chunk.
 def test_chunk_html_one_chunk_per_indicator():
     html = (FIXTURES / "fintrac_sample.html").read_text()
     chunks = chunk_html(html, "https://example.test/page")
@@ -53,6 +59,7 @@ def test_chunk_html_one_chunk_per_indicator():
     assert len({c.chunk_id for c in chunks}) == len(chunks)
 
 
+# The variant must differ from the name by at most one letter in length.
 def test_near_miss_is_close_but_different():
     rng = random.Random(1)
     for name in ["Jonathan Mbeki", "Ana Li", "Siobhan O'Connor"]:
@@ -61,6 +68,7 @@ def test_near_miss_is_close_but_different():
         assert abs(len(variant) - len(name)) <= 1
 
 
+# With mismatch=True the declared volume is at most 20% of the observed 100,000.
 def test_mismatched_profile_declares_far_less_than_observed():
     rng = random.Random(3)
     profile = make_profile("Ana Li", "1-A", 100_000.0, rng, mismatch=True)

@@ -9,6 +9,9 @@ from copilot.api.main import app
 from copilot.config import get_settings
 
 
+# A test client for the API with fake agents, in-memory checkpoints, and a database URL that
+# points nowhere, so /alerts falls back to the samples. `with TestClient(app)` also runs
+# the app's lifespan (startup and shutdown).
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setenv("REAL_AGENTS", "none")
@@ -20,6 +23,8 @@ def client(monkeypatch):
     get_settings.cache_clear()
 
 
+# Cases run in the background, so poll GET /cases/{id} until `predicate` is true, like the UI
+# does. Fail after `timeout` seconds instead of hanging forever.
 def wait_for(client, case_id, predicate, timeout=10.0):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -30,6 +35,7 @@ def wait_for(client, case_id, predicate, timeout=10.0):
     raise AssertionError(f"timed out; last state: {case}")
 
 
+# The full API flow: list alerts, start a case, wait for the pause, decide, wait for the end.
 def test_case_flow(client):
     alerts = client.get("/alerts").json()
     assert alerts, "falls back to the sample alerts without a database"
@@ -46,5 +52,6 @@ def test_case_flow(client):
     assert case["decision"]["action"] == "close"
 
 
+# Deciding on a case that does not exist returns 404.
 def test_deciding_a_case_that_is_not_paused_is_refused(client):
     assert client.post("/cases/nope/decision", json={"action": "close"}).status_code == 404
