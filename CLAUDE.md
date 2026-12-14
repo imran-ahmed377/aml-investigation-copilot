@@ -15,6 +15,18 @@ This is a portfolio project and a way to learn agentic AI. When you implement so
 - Do not finish `learning/week0_agent_loop.py` unless asked: the owner writes it by hand.
 - Tick the matching item in TASKS.md when a task is done.
 
+## Code comments
+
+The owner learns from reading the code, so every piece of code you write or change gets explanatory comments, without being asked. Match the style already in the repo:
+
+- Comment each chunk, not each line: every function and class, and each step inside a longer function. Put the comment on the line above the chunk, at the same indentation.
+- Say what the chunk does and why, in simple English: short sentences, plain words, and a short explanation of a technical term the first time it appears.
+- Do not repeat what the code already says (`# add 1 to i`). Explain the purpose, the reason, or the catch.
+- When you change code, update its comments in the same change. A wrong comment is worse than none.
+- Lines stay within 100 characters: ruff checks comments too.
+- This covers tests (what each test proves), scripts, SQL (`--`), shell, YAML, the Makefile and the Dockerfile, not only `src/`.
+- Never add comments to `src/copilot/agents/prompts/*.md` or anything else a model reads: the comment would become part of the prompt and change the model's behaviour.
+
 ## Commands
 
 ```bash
