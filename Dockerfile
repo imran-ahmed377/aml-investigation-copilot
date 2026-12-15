@@ -12,7 +12,7 @@ WORKDIR /app
 # extras are left out: the image runs the app, not the data scripts or the tests.
 COPY pyproject.toml README.md ./
 COPY src ./src
-RUN pip install ".[anthropic,rag,ui,tracing]"
+RUN pip install ".[openai,rag,ui,tracing]"
 
 # The UI script and the evals are not part of the installed package, so copy them in too.
 COPY ui ./ui

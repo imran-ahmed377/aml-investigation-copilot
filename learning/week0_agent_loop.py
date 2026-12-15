@@ -11,7 +11,7 @@ It uses OpenAI's Chat Completions API. Its message shapes (an assistant message 
 tool_calls, then one "tool" message per call) are the ones LangChain's AIMessage and
 ToolMessage copy, so the traces you read in week 2 will look familiar.
 
-Setup:  pip install openai, and put OPENAI_API_KEY=... in .env (or export it)
+Setup:  make setup (the openai SDK comes with langchain-openai); put OPENAI_API_KEY in .env
 Run:    python learning/week0_agent_loop.py "Is account 011-8000A1B2C unusual this week?"
 Model:  OPENAI_MODEL=<another model> python learning/week0_agent_loop.py
 """
@@ -121,7 +121,7 @@ def run_tool(name: str, arguments: str) -> str:
 
 
 def run_agent(question: str) -> str:
-    from openai import OpenAI  # not a project dependency; install it for this exercise
+    from openai import OpenAI  # installed by `make setup`, as part of langchain-openai
 
     client = OpenAI()  # reads OPENAI_API_KEY from the environment
 

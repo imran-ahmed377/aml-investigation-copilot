@@ -1,7 +1,7 @@
 """Settings, read from environment variables and .env (see .env.example).
 
 get_settings() also loads .env into os.environ, because some variables are read by
-libraries rather than by Settings: the model provider's API key (ANTHROPIC_API_KEY)
+libraries rather than by Settings: the model provider's API key (OPENAI_API_KEY)
 and LangSmith's tracing variables. A variable already set in the environment wins.
 """
 
@@ -34,9 +34,10 @@ class Settings(BaseSettings):
     # extra="ignore": other variables in .env (like the API key) do not cause an error.
     model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 
-    # Models: LangChain init_chat_model strings, "<provider>:<model>".
-    orchestrator_model: str = "anthropic:claude-sonnet-5-5"
-    specialist_model: str = "anthropic:claude-haiku-5-5"
+    # Models: LangChain init_chat_model strings, "<provider>:<model>" (docs/adr/0005).
+    # The stronger model plans, writes and reviews; the cheaper one gathers the evidence.
+    orchestrator_model: str = "openai:gpt-5.5"
+    specialist_model: str = "openai:gpt-5.4-mini"
 
     # Database roles: owner, read-only agents, read-only evals.
     database_url: str = "postgresql://copilot:copilot@localhost:5432/copilot"

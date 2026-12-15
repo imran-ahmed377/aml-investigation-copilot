@@ -133,6 +133,7 @@ learning/         week 0 exercise: an agent loop by hand
 - [0002: Read-only tools, enforced three times](docs/adr/0002-read-only-tools.md)
 - [0003: A human makes every decision](docs/adr/0003-human-approval.md)
 - [0004: MCP SDK 2.x and our own bridge](docs/adr/0004-mcp-sdk-2-and-own-bridge.md)
+- [0005: OpenAI models by default](docs/adr/0005-openai-models.md)
 
 ## Status
 

@@ -7,7 +7,7 @@ import pytest
 
 from copilot.config import get_settings
 
-# Stands in for ANTHROPIC_API_KEY or LANGSMITH_API_KEY, so the tests never touch a real key.
+# Stands in for OPENAI_API_KEY or LANGSMITH_API_KEY, so the tests never touch a real key.
 KEY = "COPILOT_TEST_PROVIDER_KEY"
 
 

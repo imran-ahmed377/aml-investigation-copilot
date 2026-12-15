@@ -49,7 +49,7 @@ The alert queue: positives are laundering attempts (centred on the most plausibl
 
 ## Stack
 
-Python 3.12+, LangGraph 1.3, LangChain 1.5 (`create_agent`), MCP Python SDK 2.x, Pydantic 2, PostgreSQL + pgvector, NetworkX, RapidFuzz, fastembed, FastAPI, Streamlit, LangSmith or Langfuse, pytest, ruff, GitHub Actions, Docker Compose. A stronger model plans, writes and reviews; a cheaper one does the specialist work.
+Python 3.12+, LangGraph 1.3, LangChain 1.5 (`create_agent`), MCP Python SDK 2.x, Pydantic 2, PostgreSQL + pgvector, NetworkX, RapidFuzz, fastembed, FastAPI, Streamlit, LangSmith or Langfuse, pytest, ruff, GitHub Actions, Docker Compose. OpenAI models by default ([ADR 0005](docs/adr/0005-openai-models.md)): a stronger model (`gpt-5.5`) plans, writes and reviews; a cheaper one (`gpt-5.4-mini`) does the specialist work.
 
 ## Guardrails
 

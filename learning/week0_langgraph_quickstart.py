@@ -14,7 +14,7 @@ LangGraph runs the loop for you.
     running the tools (5d)                 the tool_node node
     `for step in range(MAX_STEPS)`         the edge tool_node -> llm_call, and recursion_limit
 
-Setup:  pip install langchain-openai, and put OPENAI_API_KEY=... in .env
+Setup:  make setup (installs langchain-openai), and put OPENAI_API_KEY=... in .env
 Run:    python learning/week0_langgraph_quickstart.py "Is account 011-8000A1B2C unusual?"
 """
 

@@ -34,15 +34,19 @@ dependencies = [
 ]
 
 # "Extras": installed only when asked for, e.g. pip install -e ".[rag,ui]".
-# `make setup` installs them all.
+# `make setup` installs "all".
 [project.optional-dependencies]
+# Model providers. The code only uses init_chat_model("<provider>:<model>"), so a provider is
+# just its LangChain package plus a key. OpenAI is the default (docs/adr/0005-openai-models.md);
+# the anthropic extra stays for comparing providers, and is not part of "all".
+openai = ["langchain-openai>=1.8"]
 anthropic = ["langchain-anthropic>=1.9"]
 rag = ["fastembed>=0.9"]
 data = ["faker>=40", "beautifulsoup4>=4.15"]
 ui = ["streamlit>=1.68"]
 tracing = ["langsmith>=0.16"]
 dev = ["pytest>=9.2", "ruff>=0.17"]
-all = ["aml-investigation-copilot[anthropic,rag,data,ui,tracing,dev]"]
+all = ["aml-investigation-copilot[openai,rag,data,ui,tracing,dev]"]
 
 # Installing the package also creates a `copilot` command that runs copilot.cli:main.
 [project.scripts]
