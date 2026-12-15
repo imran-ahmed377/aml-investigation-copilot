@@ -63,8 +63,8 @@ tools = [get_account_stats]
 tools_by_name = {t.name: t for t in tools}
 
 # init_chat_model takes "<provider>:<model>", the same strings this project's config uses.
-# No temperature here: OpenAI's reasoning models (the gpt-5 family) accept only the default.
-model = init_chat_model(f"openai:{os.environ.get('OPENAI_MODEL', 'gpt-5.4-mini')}")
+# temperature=0 asks for the least random answers, as the quickstart and src/copilot/llm.py do.
+model = init_chat_model(f"openai:{os.environ.get('OPENAI_MODEL', 'gpt-5.4-mini')}", temperature=0)
 # bind_tools sends the tool descriptions along with every call to the model.
 model_with_tools = model.bind_tools(tools)
 
