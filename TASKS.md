@@ -8,8 +8,8 @@ Already in the scaffold: repo layout, Docker Compose (Postgres + pgvector), pypr
 
 - [x] Create the GitHub repo `aml-investigation-copilot` (description and topics in the README's About box) and push the scaffold.
 - [x] Run `make dry-run` and `make test`.
-- [ ] Read `src/copilot/graph/build.py` and `src/copilot/agents/fakes.py` until you can explain every line of the dry-run output.
-- [ ] Finish `learning/week0_agent_loop.py`: an agent loop by hand, no framework.
+- [x] Read `src/copilot/graph/build.py` and `src/copilot/agents/fakes.py` until you can explain every line of the dry-run output.
+- [x] Finish `learning/week0_agent_loop.py`: an agent loop by hand, no framework.
 - [ ] Work through the LangGraph quickstart and its human-in-the-loop (`interrupt`) guide.
 
 Done when you can draw the graph from memory and your hand-written loop calls a tool.
