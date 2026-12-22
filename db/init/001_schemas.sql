@@ -95,10 +95,14 @@ CREATE TABLE eval.transaction_labels (
 );
 
 -- One row per laundering attempt in the IBM pattern file.
+-- n_rows: how many transactions the pattern file lists for the attempt. An attempt is complete
+-- only if all of them were loaded, i.e. matched in eval.attempt_transactions. Attempts that run
+-- past the loader's cutoff date are incomplete, and build_alerts.py does not use them.
 CREATE TABLE eval.laundering_attempts (
     attempt_id   INTEGER PRIMARY KEY,
     typology     TEXT NOT NULL,
-    description  TEXT
+    description  TEXT,
+    n_rows       INTEGER NOT NULL
 );
 
 -- Which transactions belong to which laundering attempt.

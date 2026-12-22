@@ -134,6 +134,7 @@ learning/         week 0 exercise: an agent loop by hand
 - [0003: A human makes every decision](docs/adr/0003-human-approval.md)
 - [0004: MCP SDK 2.x and our own bridge](docs/adr/0004-mcp-sdk-2-and-own-bridge.md)
 - [0005: OpenAI models by default](docs/adr/0005-openai-models.md)
+- [0006: No label leaks through dates or alert windows](docs/adr/0006-no-leaks-through-dates.md)
 
 ## Status
 

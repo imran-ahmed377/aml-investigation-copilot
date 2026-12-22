@@ -29,6 +29,8 @@ Account IDs are `<bank id>-<account number>`, because account numbers are only u
 
 Not every laundering transaction belongs to a named pattern, so typology accuracy is scored only on alerts that have one.
 
+**Only 1 to 10 September is loaded.** Normal activity in HI-Small stops at the end of 10 September 2022. The generator then lets the open laundering attempts finish, so 11 to 18 September hold only 11 to 396 rows a day, mostly laundering (232 of 396 on the 11th). With those days loaded, an alert window or a tool call reaching past the 10th would give the answer away. The loader leaves out every transaction from 11 September 00:00 (`--before`, default `copilot.data.ibm.NORMAL_DATA_ENDS`): 1,108 rows, 655 of them laundering. See [ADR 0006](adr/0006-no-leaks-through-dates.md).
+
 ## 2. Customer profiles and watchlist
 
 ```bash
@@ -53,7 +55,7 @@ Fetches [money laundering and terrorist financing indicators for financial entit
 make alerts   # 60 development alerts, 150 held-out final alerts
 ```
 
-- **Positives**: one alert per laundering attempt, on the attempt's central account (the receiver for fan-in, the sender for fan-out, the first sender for a cycle), with a window from a day before to a day after the attempt.
+- **Positives**: one alert per laundering attempt, on the attempt's central account (the receiver for fan-in, the sender for fan-out, the first sender for a cycle), with a window from a day before to a day after the attempt. Only complete attempts are used: every row the pattern file lists for them was loaded. That leaves 261 of the 370 attempts; 105 are needed.
 - **Hard negatives**: busy accounts (five or more counterparties in a day) that never touch a laundering transaction, so flagging everything scores badly.
 - **Reasons** come from one rule (`copilot.data.alerts.rule_reason`) applied to every alert from what the account did, so the reason never gives the label away.
 

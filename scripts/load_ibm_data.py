@@ -1,7 +1,10 @@
 """Load IBM HI-Small into Postgres. Labels go to the eval schema, never to investigation.
 
     python scripts/load_ibm_data.py --trans data/raw/HI-Small_Trans.csv \
-        --patterns data/raw/HI-Small_Patterns.txt [--limit 200000]
+        --patterns data/raw/HI-Small_Patterns.txt [--limit 200000] [--before 2022-09-11]
+
+Transactions from --before on are left out (default: the end of normal activity, see
+copilot.data.ibm.NORMAL_DATA_ENDS), so no date gives the answer away.
 
 Uses the owner role (DATABASE_URL). Safe to re-run: it truncates the tables first.
 """
@@ -11,12 +14,13 @@ from __future__ import annotations
 import argparse
 import csv
 import time
+from datetime import datetime
 from pathlib import Path
 
 import psycopg
 
 from copilot.config import get_settings
-from copilot.data.ibm import parse_patterns, parse_txn_row
+from copilot.data.ibm import NORMAL_DATA_ENDS, parse_patterns, parse_txn_row
 
 # The columns we fill in investigation.transactions. The label is NOT one of them: labels go
 # to the eval schema, which the agents cannot read.
@@ -26,11 +30,14 @@ TXN_COLUMNS = (
 )
 
 
-def load_transactions(conn: psycopg.Connection, path: Path, limit: int | None) -> int:
+def load_transactions(
+    conn: psycopg.Connection, path: Path, limit: int | None, before: datetime
+) -> int:
     """One pass over the CSV. Labels are kept aside (only about 0.1% are positive) and
-    written to the eval schema afterwards: one connection can run only one COPY at a time."""
+    written to the eval schema afterwards: one connection can run only one COPY at a time.
+    Rows at or after `before` are left out. Returns how many rows were loaded."""
     # laundering_ids: the IDs of the transactions labelled as laundering, saved for later.
-    count = 0
+    count = skipped = 0
     laundering_ids: list[int] = []
     # COPY streams rows into Postgres much faster than one INSERT per row, which matters for
     # 5 million rows. The parenthesised `with` opens the file, a cursor and the COPY together.
@@ -42,8 +49,13 @@ def load_transactions(conn: psycopg.Connection, path: Path, limit: int | None) -
         reader = csv.reader(handle)
         next(reader)  # header
         # The IBM files have no transaction ID, so we number the rows 1, 2, 3, ... ourselves.
+        # Skipped rows still use up their number, so a txn_id is always the CSV row number.
         for txn_id, fields in enumerate(reader, start=1):
             row = parse_txn_row(fields)
+            # Leave out the days after normal activity ends (and their labels with them).
+            if row.ts >= before:
+                skipped += 1
+                continue
             copy.write_row(
                 (
                     txn_id,
@@ -60,8 +72,8 @@ def load_transactions(conn: psycopg.Connection, path: Path, limit: int | None) -
             # Remember the label, but keep it out of the COPY: only the transaction goes in.
             if row.is_laundering:
                 laundering_ids.append(txn_id)
-            count = txn_id
-            # --limit loads only the first N rows: handy for a quick test on a small database.
+            count += 1
+            # --limit reads only the first N rows: handy for a quick test on a small database.
             if limit and txn_id >= limit:
                 break
             if txn_id % 500_000 == 0:
@@ -77,6 +89,7 @@ def load_transactions(conn: psycopg.Connection, path: Path, limit: int | None) -
         (laundering_ids,),
     )
     print(f"  {len(laundering_ids):,} labelled as laundering")
+    print(f"  {skipped:,} left out: on or after {before:%Y-%m-%d %H:%M}")
     return count
 
 
@@ -114,10 +127,18 @@ def load_patterns(conn: psycopg.Connection, path: Path) -> tuple[int, int]:
     # COPY the attempts, then all their rows into the temporary table.
     with conn.cursor() as cur:
         with cur.copy(
-            "COPY eval.laundering_attempts (attempt_id, typology, description) FROM STDIN"
+            "COPY eval.laundering_attempts (attempt_id, typology, description, n_rows) FROM STDIN"
         ) as copy:
+            # n_rows lets build_alerts.py tell complete attempts from ones cut by --before.
             for attempt in attempts:
-                copy.write_row((attempt.attempt_id, attempt.typology.value, attempt.description))
+                copy.write_row(
+                    (
+                        attempt.attempt_id,
+                        attempt.typology.value,
+                        attempt.description,
+                        len(attempt.rows),
+                    )
+                )
         with cur.copy("COPY pattern_rows FROM STDIN") as copy:
             for attempt in attempts:
                 for r in attempt.rows:
@@ -154,7 +175,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trans", type=Path, required=True)
     parser.add_argument("--patterns", type=Path)
-    parser.add_argument("--limit", type=int, help="Load only the first N transactions")
+    parser.add_argument("--limit", type=int, help="Read only the first N transactions")
+    parser.add_argument(
+        "--before",
+        type=datetime.fromisoformat,
+        default=NORMAL_DATA_ENDS,
+        help="Leave out transactions at or after this time (default: %(default)s)",
+    )
     args = parser.parse_args()
 
     started = time.perf_counter()
@@ -164,7 +191,7 @@ def main() -> None:
             "TRUNCATE investigation.transactions, investigation.accounts, eval.transaction_labels,"
             " eval.attempt_transactions, eval.laundering_attempts"
         )
-        n = load_transactions(conn, args.trans, args.limit)
+        n = load_transactions(conn, args.trans, args.limit, args.before)
         print(f"Loaded {n:,} transactions")
         load_accounts(conn)
         if args.patterns:

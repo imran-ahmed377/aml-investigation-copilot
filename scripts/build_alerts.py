@@ -25,11 +25,22 @@ from copilot.config import get_settings
 from copilot.data.alerts import central_account, rule_reason
 from copilot.schemas import Typology
 
-# Every transaction of every laundering attempt, in time order. This reads the eval schema,
-# which is fine here: this script builds the test set, it is not an agent.
+# Every transaction of every COMPLETE laundering attempt, in time order. An attempt is complete
+# when all the rows the pattern file lists for it (n_rows) were loaded. Attempts cut short by the
+# loader's date cutoff are left out: half a pattern would make the typology unfair to judge.
+# This reads the eval schema, which is fine here: this script builds the test set, it is not an
+# agent.
 ATTEMPTS_SQL = """
+WITH complete AS (
+    SELECT a.attempt_id
+    FROM eval.laundering_attempts a
+    JOIN eval.attempt_transactions atx USING (attempt_id)
+    GROUP BY a.attempt_id, a.n_rows
+    HAVING count(*) = a.n_rows
+)
 SELECT a.attempt_id, a.typology, t.from_account, t.to_account, t.ts
-FROM eval.laundering_attempts a
+FROM complete
+JOIN eval.laundering_attempts a USING (attempt_id)
 JOIN eval.attempt_transactions atx USING (attempt_id)
 JOIN investigation.transactions t USING (txn_id)
 ORDER BY a.attempt_id, t.ts
@@ -90,6 +101,7 @@ def main() -> None:
             )
             item["edges"].append((source, target))
             item["times"].append(ts)
+        print(f"{len(attempts)} complete laundering attempts to choose from")
 
         # 2) Positives: pick attempts in random order, one alert on each attempt's central account.
         # `used` makes sure no account gets two alerts. The window is the attempt's time span, plus

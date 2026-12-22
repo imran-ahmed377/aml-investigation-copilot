@@ -25,6 +25,12 @@ from copilot.schemas import Typology
 
 # Timestamps in the files look like "2022/09/01 00:06".
 TS_FORMAT = "%Y/%m/%d %H:%M"
+
+# Normal activity in HI-Small stops at the end of 10 September 2022. The generator then lets the
+# open laundering attempts finish, so from 11 to 18 September there are only a few hundred rows
+# a day, mostly laundering. Loading those days would let a date alone give the answer away, so
+# the loader leaves out everything from this moment on (docs/adr/0006-no-leaks-through-dates.md).
+NORMAL_DATA_ENDS = datetime(2022, 9, 11)
 # The two regexes find the start and end lines of a laundering attempt. The first one captures
 # the pattern name ("FAN-OUT") and the description after the colon.
 _BEGIN = re.compile(r"^BEGIN LAUNDERING ATTEMPT - ([A-Z][A-Z \-]*?)\s*(?::\s*(.*))?$")
