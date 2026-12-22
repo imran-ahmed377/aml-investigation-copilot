@@ -11,7 +11,13 @@ from typing import Annotated, Any, Literal
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
-from copilot.analysis.graph_patterns import build_digraph, cycles_through, fan_profile, guess_shape
+from copilot.analysis.graph_patterns import (
+    MAX_CYCLE_LENGTH,
+    build_digraph,
+    cycles_through,
+    fan_profile,
+    guess_shape,
+)
 from copilot.config import get_settings
 from copilot.mcp_servers.common import READ_ONLY, clamp, fetch_all, parse_window, serve
 
@@ -258,11 +264,12 @@ async def find_cycles(
     account_id: AccountId,
     window_start: Start,
     window_end: End,
-    max_length: Annotated[int, Field(ge=2, le=8)] = 6,
+    max_length: Annotated[int, Field(ge=2, le=MAX_CYCLE_LENGTH)] = MAX_CYCLE_LENGTH,
 ) -> dict[str, Any]:
     """Loops of funds that return to the account, plus a heuristic shape hint (a hint, not a
     verdict)."""
     # Walk outwards up to max_length hops, plus one hop inwards (the payments that close a loop).
+    # By default that reaches the longest loops in the data (MAX_CYCLE_LENGTH accounts).
     out_edges, _, truncated = await _expand(
         account_id, window_start, window_end, "out", max_length, clamp(400)
     )
@@ -274,7 +281,7 @@ async def find_cycles(
     )
     return {
         "cycles": cycles_through(graph, account_id, max_len=max_length),
-        "shape_hint": guess_shape(graph, account_id).value,
+        "shape_hint": guess_shape(graph, account_id, max_cycle_len=max_length).value,
         "fan": fan_profile(graph, account_id),
         "edges_examined": graph.number_of_edges(),
         "truncated": truncated,

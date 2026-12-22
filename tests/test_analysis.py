@@ -3,7 +3,13 @@
 import random
 from datetime import datetime
 
-from copilot.analysis.graph_patterns import build_digraph, cycles_through, fan_profile, guess_shape
+from copilot.analysis.graph_patterns import (
+    MAX_CYCLE_LENGTH,
+    build_digraph,
+    cycles_through,
+    fan_profile,
+    guess_shape,
+)
 from copilot.analysis.name_matching import WatchEntry, screen
 from copilot.data.alerts import attempt_window, central_account, pick_clean_partner, rule_reason
 from copilot.schemas import Typology
@@ -49,6 +55,28 @@ def test_account_missing_from_the_graph_has_no_shape():
     assert cycles_through(graph, "A") == []
     assert fan_profile(graph, "A") == {"in_degree": 0, "out_degree": 0}
     assert guess_shape(graph, "A") is Typology.NONE
+
+
+# A loop through n accounts: A0 -> A1 -> ... -> A(n-1) -> A0.
+def loop_of(n: int):
+    return build_digraph([(f"A{i}", f"A{(i + 1) % n}", 1) for i in range(n)])
+
+
+# Loops as long as the longest in HI-Small (12 accounts) are found, and the shape hint agrees.
+# A loop of 13 is past the limit, so neither reports it: the limit really bounds the search.
+def test_long_cycles_are_found_up_to_the_limit():
+    longest = loop_of(MAX_CYCLE_LENGTH)
+    assert cycles_through(longest, "A0") == [[f"A{i}" for i in range(MAX_CYCLE_LENGTH)]]
+    assert guess_shape(longest, "A0") is Typology.CYCLE
+    too_long = loop_of(MAX_CYCLE_LENGTH + 1)
+    assert cycles_through(too_long, "A0") == []
+    assert guess_shape(too_long, "A0") is Typology.NONE
+
+
+# A smaller max_cycle_len makes the hint skip longer loops, as the tool's max_length asks.
+def test_shape_hint_follows_the_requested_length():
+    assert guess_shape(loop_of(7), "A0", max_cycle_len=6) is Typology.NONE
+    assert guess_shape(loop_of(7), "A0", max_cycle_len=7) is Typology.CYCLE
 
 
 def test_repeated_edges_add_up():

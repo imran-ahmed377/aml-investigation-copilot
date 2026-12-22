@@ -33,10 +33,17 @@ def build_digraph(edges: Iterable[tuple[str, str, int]]) -> nx.DiGraph:
     return graph
 
 
+# The longest money loop to look for, counted in accounts. The longest cycle attempt in HI-Small
+# has 12 accounts, and 20 of its 54 have more than 6, so the old limit of 6 missed many. Searching
+# this far stays cheap: the find_cycles tool's graph holds at most 600 edges, and even for the
+# busiest accounts the search took a few milliseconds.
+MAX_CYCLE_LENGTH = 12
+
+
 # A cycle means money comes back to where it started (A -> B -> C -> A), a classic laundering
 # sign.
 def cycles_through(
-    graph: nx.DiGraph, node: str, max_len: int = 6, limit: int = 20
+    graph: nx.DiGraph, node: str, max_len: int = MAX_CYCLE_LENGTH, limit: int = 20
 ) -> list[list[str]]:
     """Simple cycles of at most `max_len` accounts that pass through `node`, rotated to start
     there."""
@@ -76,15 +83,18 @@ def _scatter_gather(graph: nx.DiGraph, node: str, fan_threshold: int) -> bool:
 
 
 # Check the most specific patterns first (cycle, scatter-gather), then the simple fans.
-# "fan_threshold" is how many accounts count as "many" (5 by default).
-def guess_shape(graph: nx.DiGraph, node: str, fan_threshold: int = 5) -> Typology:
+# "fan_threshold" is how many accounts count as "many" (5 by default). max_cycle_len is passed on
+# to cycles_through, so the hint looks for the same loops as the tool that reports them.
+def guess_shape(
+    graph: nx.DiGraph, node: str, fan_threshold: int = 5, max_cycle_len: int = MAX_CYCLE_LENGTH
+) -> Typology:
     """A heuristic hint for the money-trail agent, not a verdict."""
     # An account with no payments to or from other accounts is not in the graph at all (no
     # activity in the window, or only payments to itself). It has no shape. Without this check
     # _scatter_gather crashes, and the agent gets a tool error with no explanation.
     if node not in graph:
         return Typology.NONE
-    if cycles_through(graph, node, limit=1):
+    if cycles_through(graph, node, max_len=max_cycle_len, limit=1):
         return Typology.CYCLE
     if _scatter_gather(graph, node, fan_threshold):
         return Typology.SCATTER_GATHER
