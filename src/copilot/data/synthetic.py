@@ -65,7 +65,8 @@ def make_profile(
     *,
     mismatch: bool,
 ) -> dict[str, Any]:
-    """A KYC profile. With mismatch=True the declared volume is far below observed activity."""
+    """A KYC profile. observed_monthly is the account's real outgoing money per 30 days, in US
+    dollars. With mismatch=True the declared volume is far below observed activity."""
     # The declared volume is the observed volume times a factor. With mismatch=True the customer
     # declared only 5-20% of what they really move: a red flag for the screener to find.
     factor = rng.uniform(0.05, 0.2) if mismatch else rng.uniform(0.8, 1.6)

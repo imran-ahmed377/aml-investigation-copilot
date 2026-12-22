@@ -37,7 +37,7 @@ Not every laundering transaction belongs to a named pattern, so typology accurac
 make profiles
 ```
 
-- One synthetic KYC profile per account: name, country, occupation, expected monthly volume, risk rating. The expected volume tracks real activity, except for about 3% of accounts where it is far too low (a red flag for the screener to find).
+- One synthetic KYC profile per account: name, country, occupation, expected monthly volume, risk rating. The expected volume tracks real activity, except for about 3% of accounts where it is far too low (a red flag for the screener to find). It is in US dollars: each payment is converted at a rate taken from the data's own cross-currency payments (the median of at least 800 per currency), because adding rupees, yen and dollars as one unit made some volumes billions too big.
 - A watchlist shaped like the [Consolidated Canadian Autonomous Sanctions List](https://www.international.gc.ca/world-monde/international_relations-relations_internationales/sanctions/consolidated-consolide.aspx?lang=eng), which Global Affairs Canada publishes in HTML, PDF and XML. It holds invented names plus near-miss spellings of some customers' names, so fuzzy matching has real hits and real non-hits to tell apart.
 
 ## 3. FINTRAC guidance

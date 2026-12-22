@@ -42,8 +42,8 @@ async def _watchlist() -> list[WatchEntry]:
 async def get_customer(
     account_id: Annotated[str, Field(description="Account ID, '<bank id>-<account number>'")],
 ) -> dict[str, Any]:
-    """The customer's KYC profile: name, country, occupation, expected monthly volume, risk
-    rating."""
+    """The customer's KYC profile: name, country, occupation, expected monthly volume (in US
+    dollars), risk rating."""
     rows = await fetch_all(
         """
         SELECT account_id, full_name, country, occupation, expected_monthly_volume,

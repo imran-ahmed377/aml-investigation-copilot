@@ -46,6 +46,7 @@ CREATE TABLE investigation.customers (
     full_name                TEXT NOT NULL,
     country                  TEXT NOT NULL,
     occupation               TEXT NOT NULL,
+    -- In US dollars, converted at rates taken from the data (scripts/generate_profiles.py).
     expected_monthly_volume  NUMERIC(24, 2) NOT NULL,
     risk_rating              TEXT NOT NULL CHECK (risk_rating IN ('low', 'medium', 'high')),
     onboarded_on             DATE NOT NULL
