@@ -2,8 +2,11 @@
 
     python scripts/build_alerts.py --dev 60 --final 150 [--seed 11]
 
-Positives: one alert per laundering attempt, on the attempt's central account.
-Hard negatives: busy accounts that never touch a laundering transaction.
+Positives: one alert per complete laundering attempt, on the attempt's central account, with a
+window of whole days around the attempt.
+Hard negatives: busy accounts that never touch a laundering transaction. Each one copies the
+window of one positive, so window lengths, times and dates cannot hint at the answer
+(docs/adr/0006-no-leaks-through-dates.md).
 Every alert's `reason` comes from the same rule (copilot.data.alerts.rule_reason), so
 it never gives the label away.
 
@@ -16,13 +19,20 @@ from __future__ import annotations
 import argparse
 import json
 import random
-from datetime import timedelta
+from collections import defaultdict
 from pathlib import Path
 
 import psycopg
 
 from copilot.config import get_settings
-from copilot.data.alerts import central_account, rule_reason
+from copilot.data.alerts import (
+    DAY,
+    attempt_window,
+    central_account,
+    day_start,
+    pick_clean_partner,
+    rule_reason,
+)
 from copilot.schemas import Typology
 
 # Every transaction of every COMPLETE laundering attempt, in time order. An attempt is complete
@@ -60,18 +70,23 @@ WHERE l.is_laundering
 
 # "Hard negatives": clean accounts that paid 5 or more different accounts in one day. They look
 # busy, like laundering, but are not. Easy negatives (quiet accounts) would test nothing.
+# All of them, on every day (about 56,000 account-days), so every positive's window can find a
+# partner; sorted, so the same seed always gives the same alerts.
 BUSY_CLEAN_SQL = """
-SELECT from_account AS account_id, date_trunc('day', ts) AS day
+SELECT date_trunc('day', ts) AS day, from_account AS account_id
 FROM investigation.transactions
 WHERE from_account NOT IN (SELECT account_id FROM dirty)
 GROUP BY 1, 2
 HAVING count(DISTINCT to_account) >= 5
-ORDER BY count(*) DESC
-LIMIT %(pool)s
+ORDER BY 1, 2
 """
 
+# The first and last moments in the loaded data. Windows are kept inside these.
+DATA_RANGE_SQL = "SELECT min(ts), max(ts) FROM investigation.transactions"
+
 # How many transactions and counterparties an account had in the alert window. rule_reason()
-# turns these two numbers into the alert's reason.
+# turns these two numbers into the alert's reason. BETWEEN, like the MCP transaction tools, so
+# the reason counts the same rows the agents will see.
 STATS_SQL = """
 SELECT count(*) AS transactions,
        count(DISTINCT CASE WHEN from_account = %(a)s THEN to_account ELSE from_account END)
@@ -103,38 +118,42 @@ def main() -> None:
             item["times"].append(ts)
         print(f"{len(attempts)} complete laundering attempts to choose from")
 
+        # Windows must stay inside the loaded data: from midnight on its first day to midnight
+        # after its last day.
+        first_ts, last_ts = conn.execute(DATA_RANGE_SQL).fetchone()
+        data_start, data_end = day_start(first_ts), day_start(last_ts) + DAY
+
         # 2) Positives: pick attempts in random order, one alert on each attempt's central account.
-        # `used` makes sure no account gets two alerts. The window is the attempt's time span, plus
-        # one
-        # day on each side.
+        # `used` makes sure no account gets two alerts. The window is whole days: the day before
+        # the attempt's first transaction to the day after its last one.
         positives, used = [], set()
         for item in rng.sample(list(attempts.values()), len(attempts)):
             account = central_account(item["edges"], item["typology"])
             if account in used:
                 continue
             used.add(account)
-            window = (
-                min(item["times"]) - timedelta(days=1),
-                max(item["times"]) + timedelta(days=1),
-            )
+            window = attempt_window(item["times"], data_start, data_end)
             positives.append((account, window, True, item["typology"]))
             if len(positives) == per_class:
                 break
 
-        # 3) Negatives: random busy clean accounts, with a one-day window on their busy day.
+        # 3) Negatives: one per positive, in the same order. Each copies its positive's window,
+        # on a clean account that was busy on a day inside it.
         conn.execute(DIRTY_SQL)
-        pool = conn.execute(BUSY_CLEAN_SQL, {"pool": per_class * 5}).fetchall()
+        busy_by_day: dict = defaultdict(list)
+        for day, account in conn.execute(BUSY_CLEAN_SQL):
+            busy_by_day[day].append(account)
         negatives = []
-        for account, day in rng.sample(pool, len(pool)):
-            if account in used:
-                continue
+        for _, window, _, _ in positives:
+            account = pick_clean_partner(window, busy_by_day, used, rng)
+            if account is None:
+                raise SystemExit(f"No busy clean account left for the window {window}")
             used.add(account)
-            negatives.append((account, (day, day + timedelta(days=1)), False, None))
-            if len(negatives) == per_class:
-                break
+            negatives.append((account, window, False, None))
 
         # 4) Split. The final set (held out, run once at the very end) gets the first positives and
-        # negatives; the dev set (for tuning) gets the rest. No alert is in both.
+        # negatives; the dev set (for tuning) gets the rest. No alert is in both. Because
+        # negatives[i] copies the window of positives[i], each pair lands in the same split.
         half_final = args.final // 2
         splits = {
             "final": positives[:half_final] + negatives[:half_final],

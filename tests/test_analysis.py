@@ -1,8 +1,11 @@
 # Tests for the plain-code analysis: graph patterns, name matching and the alert helpers.
 # Tiny hand-made graphs make each expected answer easy to check by eye.
+import random
+from datetime import datetime
+
 from copilot.analysis.graph_patterns import build_digraph, cycles_through, fan_profile, guess_shape
 from copilot.analysis.name_matching import WatchEntry, screen
-from copilot.data.alerts import central_account, rule_reason
+from copilot.data.alerts import attempt_window, central_account, pick_clean_partner, rule_reason
 from copilot.schemas import Typology
 
 
@@ -62,3 +65,32 @@ def test_rule_reason_never_uses_the_label():
     assert rule_reason(transactions=5, counterparties=12) == "many_counterparties"
     assert rule_reason(transactions=25, counterparties=3) == "high_velocity"
     assert rule_reason(transactions=2, counterparties=1) == "unusual_activity"
+
+
+# The window covers whole days: from midnight the day before the first transaction to midnight
+# after the day of the last one, so no time of day hints at when an attempt began.
+def test_attempt_window_is_whole_days():
+    times = [datetime(2022, 9, 5, 14, 27), datetime(2022, 9, 6, 9, 3)]
+    start, end = datetime(2022, 9, 1), datetime(2022, 9, 11)
+    assert attempt_window(times, start, end) == (datetime(2022, 9, 4), datetime(2022, 9, 8))
+
+
+# A window never reaches outside the loaded data (1 to 10 September).
+def test_attempt_window_stays_inside_the_data():
+    start, end = datetime(2022, 9, 1), datetime(2022, 9, 11)
+    early = [datetime(2022, 9, 1, 0, 6)]
+    late = [datetime(2022, 9, 10, 23, 50)]
+    assert attempt_window(early, start, end) == (datetime(2022, 9, 1), datetime(2022, 9, 3))
+    assert attempt_window(late, start, end) == (datetime(2022, 9, 9), datetime(2022, 9, 11))
+
+
+# A clean partner must be busy on a day inside the window and must not have an alert already.
+def test_pick_clean_partner():
+    busy = {
+        datetime(2022, 9, 4): ["used-1", "busy-4"],
+        datetime(2022, 9, 9): ["outside-window"],
+    }
+    window = (datetime(2022, 9, 3), datetime(2022, 9, 6))
+    rng = random.Random(0)
+    assert pick_clean_partner(window, busy, {"used-1"}, rng) == "busy-4"
+    assert pick_clean_partner(window, busy, {"used-1", "busy-4"}, rng) is None

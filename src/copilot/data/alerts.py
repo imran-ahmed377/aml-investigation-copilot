@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import random
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta
 
 from copilot.schemas import Typology
+
+DAY = timedelta(days=1)
+
+# An alert window: (start, end), both at midnight. The end is the first moment NOT in the window.
+Window = tuple[datetime, datetime]
 
 
 def central_account(edges: Sequence[tuple[str, str]], typology: Typology) -> str:
@@ -35,6 +42,46 @@ def central_account(edges: Sequence[tuple[str, str]], typology: Typology) -> str
     # The highest score wins. On a tie, the account that appeared first wins (-order: earlier is
     # bigger), so the result is the same on every run.
     return max(score, key=lambda account: (score[account], -order[account]))
+
+
+# Midnight at the start of the day `ts` falls on.
+def day_start(ts: datetime) -> datetime:
+    return ts.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def attempt_window(times: Sequence[datetime], data_start: datetime, data_end: datetime) -> Window:
+    """Whole days from the day before an attempt's first transaction to the end of the day after
+    its last one, kept inside the loaded data (data_start and data_end are midnights).
+
+    Whole days matter: a window starting at 14:27 instead of midnight would show that an attempt
+    began then, which no clean alert would do (docs/adr/0006-no-leaks-through-dates.md).
+    """
+    start = day_start(min(times)) - DAY
+    end = day_start(max(times)) + 2 * DAY
+    return max(start, data_start), min(end, data_end)
+
+
+def pick_clean_partner(
+    window: Window,
+    busy_by_day: Mapping[datetime, Sequence[str]],
+    used: set[str],
+    rng: random.Random,
+) -> str | None:
+    """A clean account to take a COPY of a laundering alert's window: one that was busy (paid 5 or
+    more accounts) on a day inside the window and has no alert yet. None if there is none.
+
+    Copying windows means clean and laundering alerts have the same lengths, start times and
+    dates, so none of those can hint at the answer.
+    """
+    # Every day the window covers, then every unused busy account on those days.
+    day, candidates = window[0], []
+    while day < window[1]:
+        candidates += [account for account in busy_by_day.get(day, ()) if account not in used]
+        day += DAY
+    # dict.fromkeys drops repeats (an account busy on two days) but keeps the order, so the same
+    # seed always picks the same account.
+    candidates = list(dict.fromkeys(candidates))
+    return rng.choice(candidates) if candidates else None
 
 
 def rule_reason(transactions: int, counterparties: int) -> str:

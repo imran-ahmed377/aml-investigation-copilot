@@ -55,8 +55,8 @@ Fetches [money laundering and terrorist financing indicators for financial entit
 make alerts   # 60 development alerts, 150 held-out final alerts
 ```
 
-- **Positives**: one alert per laundering attempt, on the attempt's central account (the receiver for fan-in, the sender for fan-out, the first sender for a cycle), with a window from a day before to a day after the attempt. Only complete attempts are used: every row the pattern file lists for them was loaded. That leaves 261 of the 370 attempts; 105 are needed.
-- **Hard negatives**: busy accounts (five or more counterparties in a day) that never touch a laundering transaction, so flagging everything scores badly.
+- **Positives**: one alert per laundering attempt, on the attempt's central account (the receiver for fan-in, the sender for fan-out, the first sender for a cycle), with a window of whole days, from the day before the attempt to the day after it. Only complete attempts are used: every row the pattern file lists for them was loaded. That leaves 261 of the 370 attempts; 105 are needed.
+- **Hard negatives**: busy accounts (five or more counterparties in a day) that never touch a laundering transaction, so flagging everything scores badly. Each one copies the window of one positive and was busy on a day inside it, so window lengths, dates and times cannot give the answer away ([ADR 0006](adr/0006-no-leaks-through-dates.md)).
 - **Reasons** come from one rule (`copilot.data.alerts.rule_reason`) applied to every alert from what the account did, so the reason never gives the label away.
 
 ## Schemas and roles: the label firewall
