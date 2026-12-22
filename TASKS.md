@@ -19,7 +19,7 @@ Done when you can draw the graph from memory and your hand-written loop calls a 
 Already in the scaffold: `db/init/` (schemas and the label firewall), `scripts/load_ibm_data.py`, `scripts/generate_profiles.py`, `scripts/build_alerts.py`, and the transactions MCP server with six tools. All tested on a tiny dataset in the same format, not yet on the real files.
 
 - [x] Download HI-Small and check the CSV columns and the pattern file format against `src/copilot/data/ibm.py` ([docs/data.md](docs/data.md)).
-- [ ] `make db-up load-data profiles alerts`, then check the row counts and a few alerts by hand.
+- [x] `make db-up load-data profiles alerts`, then check the row counts and a few alerts by hand.
 - [ ] `DATABASE_URL=... make test-db`: the label firewall tests must pass.
 - [ ] Run `make mcp-transactions` and call every tool (MCP Inspector or a short script). Time the queries on 5 million rows; add indexes if any tool is slow.
 - [ ] Read `scripts/build_alerts.py` and decide whether the alert windows and rule reasons look realistic.
