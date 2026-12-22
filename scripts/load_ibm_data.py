@@ -100,13 +100,14 @@ def load_accounts(conn: psycopg.Connection) -> None:
 # Load the laundering attempts (the answers for the evals) into the eval schema.
 def load_patterns(conn: psycopg.Connection, path: Path) -> tuple[int, int]:
     # Read the pattern file. A temporary table then holds its rows for this load only
-    # (ON COMMIT DROP deletes it at the end of the transaction).
+    # (ON COMMIT DROP deletes it at the end of the transaction). amount_paid has the same
+    # 8 decimal places as investigation.transactions, so the match below compares exact amounts.
     attempts = parse_patterns(path.read_text(encoding="utf-8").splitlines())
     conn.execute(
         """
         CREATE TEMP TABLE pattern_rows (
             attempt_id INTEGER, ts TIMESTAMP, from_account TEXT, to_account TEXT,
-            amount_paid NUMERIC(24, 2), payment_currency TEXT, payment_format TEXT
+            amount_paid NUMERIC(24, 8), payment_currency TEXT, payment_format TEXT
         ) ON COMMIT DROP
         """
     )

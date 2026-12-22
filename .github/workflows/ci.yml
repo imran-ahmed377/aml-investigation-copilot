@@ -47,7 +47,8 @@ jobs:
       - name: Eval harness on the sample split, fake agents
         run: make eval-sample
 
-  # Job 2: proves on a real Postgres that agent_reader cannot read the labels or write.
+  # Job 2: proves on a real Postgres that agent_reader cannot read the labels or write, and that
+  # the schema keeps what the data needs (e.g. Bitcoin decimals).
   # Both jobs run in parallel.
   label-firewall:
     name: label firewall (Postgres)
@@ -94,5 +95,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -U copilot -d copilot -f db/init/001_schemas.sql
           bash db/init/002_roles.sh
 
-      - name: Label-firewall tests (agent_reader cannot read eval.* or write)
+      - name: Database tests (label firewall, schema)
         run: make test-db

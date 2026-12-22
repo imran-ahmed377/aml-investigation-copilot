@@ -22,14 +22,16 @@ CREATE TABLE investigation.accounts (
 
 -- IBM "Transactions for Anti-Money Laundering", without the label column.
 -- txn_id is the 1-based row number in the source CSV.
+-- Amounts keep 8 decimal places, the smallest unit of Bitcoin (one satoshi). Bitcoin amounts in
+-- the data have up to 6; with only 2, about 50,000 of them would be stored as 0.00.
 CREATE TABLE investigation.transactions (
     txn_id              BIGINT PRIMARY KEY,
     ts                  TIMESTAMP NOT NULL,
     from_account        TEXT NOT NULL,
     to_account          TEXT NOT NULL,
-    amount_paid         NUMERIC(24, 2) NOT NULL,
+    amount_paid         NUMERIC(24, 8) NOT NULL,
     payment_currency    TEXT NOT NULL,
-    amount_received     NUMERIC(24, 2) NOT NULL,
+    amount_received     NUMERIC(24, 8) NOT NULL,
     receiving_currency  TEXT NOT NULL,
     payment_format      TEXT NOT NULL
 );
