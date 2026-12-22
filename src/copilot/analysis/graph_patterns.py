@@ -15,10 +15,17 @@ from copilot.schemas import Typology
 
 
 # A "directed graph": accounts are nodes, and an arrow A -> B means A sent money to B.
+# Payments from an account to itself are left out. They move no money between accounts, but they
+# would look like a one-account loop (a "cycle") and add 1 to both fan counts. In HI-Small, 74%
+# of the accounts that send money have paid themselves at least once, so with them almost every
+# account looked like a cycle.
 def build_digraph(edges: Iterable[tuple[str, str, int]]) -> nx.DiGraph:
-    """Edges are (from_account, to_account, transaction_count); repeated pairs add up."""
+    """Edges are (from_account, to_account, transaction_count); repeated pairs add up.
+    Self-transfers (from_account == to_account) are skipped."""
     graph = nx.DiGraph()
     for source, target, count in edges:
+        if source == target:
+            continue
         if graph.has_edge(source, target):
             graph[source][target]["count"] += count
         else:
@@ -72,6 +79,11 @@ def _scatter_gather(graph: nx.DiGraph, node: str, fan_threshold: int) -> bool:
 # "fan_threshold" is how many accounts count as "many" (5 by default).
 def guess_shape(graph: nx.DiGraph, node: str, fan_threshold: int = 5) -> Typology:
     """A heuristic hint for the money-trail agent, not a verdict."""
+    # An account with no payments to or from other accounts is not in the graph at all (no
+    # activity in the window, or only payments to itself). It has no shape. Without this check
+    # _scatter_gather crashes, and the agent gets a tool error with no explanation.
+    if node not in graph:
+        return Typology.NONE
     if cycles_through(graph, node, limit=1):
         return Typology.CYCLE
     if _scatter_gather(graph, node, fan_threshold):

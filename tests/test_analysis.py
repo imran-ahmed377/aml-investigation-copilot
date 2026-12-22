@@ -31,6 +31,26 @@ def test_scatter_gather():
     assert guess_shape(build_digraph(edges), "src") is Typology.SCATTER_GATHER
 
 
+# A payment to yourself is not a loop and not a counterparty. It is left out of the graph, so it
+# cannot make an account look like a cycle or add to its fan counts.
+def test_self_transfers_are_left_out():
+    graph = build_digraph([("A", "A", 3), ("A", "B", 1), ("B", "C", 1)])
+    assert not graph.has_edge("A", "A")
+    assert cycles_through(graph, "A") == []
+    assert fan_profile(graph, "A") == {"in_degree": 0, "out_degree": 1}
+    assert guess_shape(graph, "A") is Typology.NONE
+
+
+# An account with only self-transfers (or no activity at all) is missing from the graph. Asking
+# for its shape must answer "none", not crash: a crash reaches the agent as an unexplained error.
+def test_account_missing_from_the_graph_has_no_shape():
+    graph = build_digraph([("A", "A", 2)])
+    assert "A" not in graph
+    assert cycles_through(graph, "A") == []
+    assert fan_profile(graph, "A") == {"in_degree": 0, "out_degree": 0}
+    assert guess_shape(graph, "A") is Typology.NONE
+
+
 def test_repeated_edges_add_up():
     graph = build_digraph([("A", "B", 2), ("A", "B", 3)])
     assert graph["A"]["B"]["count"] == 5
