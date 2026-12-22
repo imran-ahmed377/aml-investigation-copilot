@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 
 from copilot.schemas import Typology
@@ -63,25 +63,31 @@ def attempt_window(times: Sequence[datetime], data_start: datetime, data_end: da
 
 def pick_clean_partner(
     window: Window,
-    busy_by_day: Mapping[datetime, Sequence[str]],
+    active_by_day: Mapping[datetime, Sequence[str]],
     used: set[str],
     rng: random.Random,
+    fits: Callable[[str], bool] = lambda account: True,
 ) -> str | None:
-    """A clean account to take a COPY of a laundering alert's window: one that was busy (paid 5 or
-    more accounts) on a day inside the window and has no alert yet. None if there is none.
+    """A clean account to take a COPY of a laundering alert's window: one that was active (paid 2 or
+    more accounts) on a day inside the window, has no alert yet and passes `fits`. None if there
+    is none.
 
     Copying windows means clean and laundering alerts have the same lengths, start times and
-    dates, so none of those can hint at the answer.
+    dates, so none of those can hint at the answer. build_alerts.py uses `fits` to also demand
+    the same alert reason as the laundering alert.
     """
-    # Every day the window covers, then every unused busy account on those days.
+    # Every day the window covers, then every unused active account on those days.
     day, candidates = window[0], []
     while day < window[1]:
-        candidates += [account for account in busy_by_day.get(day, ()) if account not in used]
+        candidates += [account for account in active_by_day.get(day, ()) if account not in used]
         day += DAY
-    # dict.fromkeys drops repeats (an account busy on two days) but keeps the order, so the same
-    # seed always picks the same account.
+    # dict.fromkeys drops repeats (an account active on two days) but keeps the order, so the same
+    # seed always gives the same shuffle.
     candidates = list(dict.fromkeys(candidates))
-    return rng.choice(candidates) if candidates else None
+    rng.shuffle(candidates)
+    # Try them in that random order and take the first that fits. `fits` can be slow (a database
+    # query), so stopping early matters: most windows have thousands of candidates.
+    return next((account for account in candidates if fits(account)), None)
 
 
 def rule_reason(transactions: int, counterparties: int) -> str:

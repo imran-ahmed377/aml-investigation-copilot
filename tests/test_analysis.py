@@ -84,13 +84,25 @@ def test_attempt_window_stays_inside_the_data():
     assert attempt_window(late, start, end) == (datetime(2022, 9, 9), datetime(2022, 9, 11))
 
 
-# A clean partner must be busy on a day inside the window and must not have an alert already.
+# A clean partner must be active on a day inside the window and must not have an alert yet.
 def test_pick_clean_partner():
-    busy = {
-        datetime(2022, 9, 4): ["used-1", "busy-4"],
+    active = {
+        datetime(2022, 9, 4): ["used-1", "active-4"],
         datetime(2022, 9, 9): ["outside-window"],
     }
     window = (datetime(2022, 9, 3), datetime(2022, 9, 6))
     rng = random.Random(0)
-    assert pick_clean_partner(window, busy, {"used-1"}, rng) == "busy-4"
-    assert pick_clean_partner(window, busy, {"used-1", "busy-4"}, rng) is None
+    assert pick_clean_partner(window, active, {"used-1"}, rng) == "active-4"
+    assert pick_clean_partner(window, active, {"used-1", "active-4"}, rng) is None
+
+
+# `fits` filters the candidates: only an account that passes it can be picked, and if none
+# passes there is no partner. build_alerts.py uses this to demand the same alert reason.
+def test_pick_clean_partner_respects_fits():
+    active = {datetime(2022, 9, 4): ["active-a", "active-b", "active-c"]}
+    window = (datetime(2022, 9, 3), datetime(2022, 9, 6))
+    rng = random.Random(0)
+    assert (
+        pick_clean_partner(window, active, set(), rng, fits=lambda a: a == "active-b") == "active-b"
+    )
+    assert pick_clean_partner(window, active, set(), rng, fits=lambda a: False) is None

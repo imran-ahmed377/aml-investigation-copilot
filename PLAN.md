@@ -45,7 +45,7 @@ A human investigator closes the loop: escalate, close, or send the case back wit
 | Synthetic watchlist | Shaped like the Consolidated Canadian Autonomous Sanctions List, with planted near-miss names |
 | FINTRAC guidance | Indicators for financial entities and STR guidance, one indicator per chunk |
 
-The alert queue: positives are laundering attempts (centred on the most plausible account); hard negatives are busy accounts that never touch a laundering transaction. 60 development alerts, 150 held-out final alerts. Labels live in a schema the agents cannot read. Details: [docs/data.md](docs/data.md).
+The alert queue: positives are laundering attempts (centred on the most plausible account); hard negatives are clean accounts that the same monitoring rule flags for the same reason, in the same time window. 60 development alerts, 150 held-out final alerts. Labels live in a schema the agents cannot read. Details: [docs/data.md](docs/data.md).
 
 ## Stack
 
