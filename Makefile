@@ -1,6 +1,6 @@
 # .PHONY lists targets that are commands, not files, so `make` always runs them.
 .PHONY: help setup db-up db-down db-reset load-data profiles alerts guidance \
-        mcp-transactions mcp-screening mcp-guidance api ui up dry-run run \
+        mcp-transactions mcp-check mcp-screening mcp-guidance api ui up dry-run run \
         test test-db lint format eval-sample eval-dev eval-final clean
 
 # ?= sets PY only if it is not set already. Override it to use the virtual env:
@@ -41,6 +41,9 @@ guidance: ## Fetch, chunk and embed FINTRAC guidance into pgvector
 # ---------- Services ----------
 mcp-transactions: ## Run the transactions MCP server on :8101
 	$(PY) -m copilot.mcp_servers.transactions_server
+
+mcp-check: ## Call and time every transactions tool (needs make mcp-transactions running)
+	$(PY) scripts/check_mcp_transactions.py
 
 mcp-screening: ## Run the screening MCP server on :8102
 	$(PY) -m copilot.mcp_servers.screening_server
