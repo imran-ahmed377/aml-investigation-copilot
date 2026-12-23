@@ -15,6 +15,10 @@ data/**
 # Eval runs: raw per-case results stay local; evals/results/summary-<split>.md is committed.
 evals/results/runs/
 
+# Alert lists written by `make alerts`. The database is the source of truth and the fixed seed
+# remakes them exactly, so a committed copy could only go out of date.
+evals/cases/*.jsonl
+
 # Python environment and build output
 .venv/
 venv/
